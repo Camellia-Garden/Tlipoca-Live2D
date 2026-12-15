@@ -15,3 +15,5 @@ Desktop.ini
 
 # 本机 Cubism Core 运行库
 /production/preview/vendor/
+# 内含本地 Cubism Core 的离线预览
+/Tlipoca.html

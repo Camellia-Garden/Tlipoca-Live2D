@@ -1,4 +1,8 @@
 @echo off
 cd /d "%~dp0"
-node serve.cjs --open
-if errorlevel 1 pause
+node build-offline.cjs
+if errorlevel 1 (
+  pause
+  exit /b 1
+)
+start "" "..\..\Tlipoca.html"

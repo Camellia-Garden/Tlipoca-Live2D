@@ -39,6 +39,20 @@ header p{display:inline}small{display:none}section{padding-top:9px}label{margin-
 <p id="status" role="status">正在读取模型…</p>
 </aside>
 </main>
-<script src="core.js"></script>
-<script type="module" src="viewer.js"></script>
+<!-- preview-loader -->
+<script>
+if(location.protocol==='file:'){
+  document.getElementById('status').innerHTML='请打开 <a style="color:inherit" href="../../Tlipoca.html">离线预览</a>。如尚未生成，请双击同目录的 Start-Preview.cmd。';
+  const probe=document.createElement('script');
+  probe.src='vendor/offline-ready.js';
+  document.head.append(probe);
+}else{
+  const core=document.createElement('script');
+  core.src='core.js';
+  core.onload=()=>import('./viewer.js').catch(()=>{document.getElementById('status').textContent='预览脚本加载失败，请刷新页面。'});
+  core.onerror=()=>{document.getElementById('status').textContent='未找到 Cubism Core，请检查 preview/vendor 目录。'};
+  document.head.append(core);
+}
+</script>
+<!-- /preview-loader -->
 </html>

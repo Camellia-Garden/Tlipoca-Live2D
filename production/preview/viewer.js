@@ -8,7 +8,7 @@ async function start(){
     if(!r.ok)throw Error('文件加载失败 '+file);
     return r;
   };
-  const files=(await (await fetchOK('Tlipoca.model3.json')).json()).FileReferences;
+  const files=window.tlipocaFiles || (await (await fetchOK('Tlipoca.model3.json')).json()).FileReferences;
   const moc=core.Moc.fromArrayBuffer(await (await fetchOK(files.Moc)).arrayBuffer());
   if(!moc)throw Error('请检查 Cubism Core 是否支持本模型版本。');
   const model=core.Model.fromMoc(moc),p=model.parameters,d=model.drawables;

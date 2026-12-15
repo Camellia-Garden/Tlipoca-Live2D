@@ -1,8 +1,10 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
+const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {createServer}=require('../production/preview/serve.cjs');
+const {build,output}=require('../production/preview/build-offline.cjs');
 const dest=path.resolve(__dirname,'../reports/runtime');
 async function check(){
   fs.mkdirSync(dest,{recursive:true});
@@ -46,6 +48,24 @@ async function check(){
     await page.getByText('死神装',{exact:true}).click();
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.screenshot({path:path.join(dest,'phone.png')});
+    build();
+    const offline=await browser.newContext({offline:true,viewport:{width:1000,height:760}});
+    try{
+      for(const file of [output,path.resolve(__dirname,'../production/preview/index.html')]){
+        const local=await offline.newPage();
+        local.on('pageerror',e=>errors.push(e.message));
+        local.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url())});
+        await local.goto(pathToFileURL(file).href,{waitUntil:'commit'});
+        await local.waitForURL(pathToFileURL(output).href);
+        await local.waitForFunction(()=>window.tlipoca,{},{timeout:12000});
+        assert.deepEqual(await local.evaluate(()=>window.tlipoca.snapshot()),initial);
+        await local.getByText('死神装',{exact:true}).click();
+        await local.getByText('三眼',{exact:true}).click();
+        const state=await local.evaluate(()=>window.tlipoca.snapshot());
+        assert.deepEqual(state.meshes.filter(m=>m.opacity).map(m=>m.id),results[2].visible);
+        await local.close();
+      }
+    }finally{await offline.close()}
     assert.deepEqual(errors,[]);
     const result={meshCount:initial.meshes.length,vertexCount:initial.meshes.reduce((n,m)=>n+m.vertices.length/2,0),results,errors};
     fs.writeFileSync(path.join(dest,'verification.json'),JSON.stringify(result,null,2));
