@@ -2,5 +2,6 @@
 *.cmo3 binary
 *.moc3 binary
 *.png binary
+*.mp4 binary
 *.cmd text eol=crlf
 production/model/export/*.json -text

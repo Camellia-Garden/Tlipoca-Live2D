@@ -1,0 +1,127 @@
+// Cubism motion3 evaluator for the linear parameter tracks baked by tools/motions.cjs.
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,Number.isFinite(x)?x:0));
+const blend=(a,b,t)=>a+(b-a)*t;
+function ease(v){const t=clamp(v,0,1);return t*t*(3-2*t)}
+export function compileClip(clip){
+  const length=clip.Meta.Duration;
+  if(!(length>0&&Number.isFinite(length)))throw Error('动作时长错误');
+  const tracks=clip.Curves.map(({Id,Segments:s})=>{
+    if(['ParamEyeMode','ParamOutfit'].includes(Id))throw Error('动作禁止修改外观');
+    if(!s.every(Number.isFinite)||s[0]!==0||s.at(-2)!==length||(s.length-2)%3)throw Error('无效动作曲线 '+Id);
+    for(let i=2;i<s.length;i+=3)if(s[i]!==0||s[i+1]<=s[i-2])throw Error('仅支持递增的线性关键帧');
+    return [Id,t=>{
+      let lo=0,hi=(s.length-2)/3;
+      while(hi-lo>1){const m=(lo+hi)>>1;if(s[m*3]<=t)lo=m;else hi=m}
+      const k=lo*3;
+      return blend(s[k+1],s[k+4],clamp((t-s[k])/(s[k+3]-s[k]),0,1));
+    }];
+  });
+  return {length,sample(time){
+    const safe=Math.max(0,Number.isFinite(time)?time:0);
+    const t=clip.Meta.Loop?safe%length:Math.min(length,safe);
+    return Object.fromEntries(tracks.map(([id,fn])=>[id,fn(t)]));
+  }};
+}
+export function createPlayer(model,motions,draw){
+  const clips=Object.fromEntries(Object.entries(motions).map(([key,m])=>[key,compileClip(m)]));
+  const p=model.parameters,index=Object.fromEntries(p.ids.map((id,i)=>[id,i]));
+  const state={time:0,paused:false,auto:true,follow:true,action:'',elapsed:0};
+  const target={x:0,y:0,inside:false},follow={x:0,y:0,weight:0,tilt:0,lean:0,nod:0};
+  const actions=['Listen','Look','Nod','Wink'];
+  let next=11.6,previous='',from={},pose={},last=null,frame=0;
+  const label=document.querySelector('#activity');
+  const actionButtons=[...document.querySelectorAll('[data-act]')];
+  const set=(id,value)=>{
+    const i=index[id];
+    if(i===undefined||!Number.isFinite(value))throw Error('参数错误 '+id);
+    p.values[i]=clamp(value,p.minimumValues[i],p.maximumValues[i]);
+  };
+  function sync(){
+    const current=actionButtons.find(b=>b.dataset.act===state.action);
+    for(const b of actionButtons)b.setAttribute('aria-pressed',String(b===current));
+    label.textContent=state.paused?'已暂停':current?current.textContent:'待机';
+    const pause=document.querySelector('#pause');
+    pause.textContent=state.paused?'继续':'暂停';
+    pause.setAttribute('aria-pressed',String(state.paused));
+  }
+  function pause(on){state.paused=on;last=null;sync()}
+  function play(action){
+    if(!actions.includes(action))return;
+    from={...pose};state.action=action;state.elapsed=0;previous=action;
+    if(state.paused)pause(false);else sync();
+  }
+  function advance(dt){
+    state.time+=dt;
+    const idle=clips.Idle.sample(state.time);
+    if(state.action){
+      state.elapsed+=dt;
+      if(state.elapsed>=clips[state.action].length){
+        state.action='';state.elapsed=0;next=state.time+13+Math.random()*12;sync();
+      }
+    }else if(!state.paused&&state.auto&&state.time>=next&&!(target.inside&&state.follow)
+      &&idle.ParamEyeLOpen>.99&&idle.ParamEyeROpen>.99){
+      const options=actions.filter(name=>name!==previous);
+      play(options[Math.floor(Math.random()*options.length)]);
+    }
+    const wanted=state.follow&&target.inside;
+    const chase=(v,to,lag)=>blend(v,to,1-Math.exp(-dt/lag));
+    follow.weight=chase(follow.weight,wanted?1:0,wanted ? .11 : .32);
+    follow.x=chase(follow.x,wanted?target.x:0,.105);
+    follow.y=chase(follow.y,wanted?target.y:0,.125);
+    follow.tilt=chase(follow.tilt,-follow.x*15,.30);
+    follow.nod=chase(follow.nod,follow.y*13,.31);
+    follow.lean=chase(follow.lean,-follow.x*5.9,.46);
+    idle.ParamEyeBallX=blend(idle.ParamEyeBallX,follow.x,follow.weight);
+    idle.ParamEyeBallY=blend(idle.ParamEyeBallY,follow.y,follow.weight);
+    idle.ParamAngleZ=idle.ParamAngleZ*(1-.62*follow.weight)+follow.tilt;
+    idle.ParamAngleY+=follow.nod;
+    idle.ParamBodyAngleZ+=follow.lean;
+    // A new action starts at the displayed pose. Breathing and the ghost never rewind.
+    if(state.action){
+      const clip=clips[state.action],t=state.elapsed;
+      const incoming=ease(t/.21),outgoing=ease((t-clip.length+.43)/.43);
+      for(const [id,v] of Object.entries(clip.sample(t))){
+        idle[id]=blend(blend(from[id]??idle[id],v,incoming),idle[id],outgoing);
+      }
+    }
+    pose=idle;
+    for(const [id,value] of Object.entries(pose))set(id,value);
+    draw();
+  }
+  function tick(now){
+    if(state.paused||document.hidden){last=null;return}
+    if(last!==null&&now-last<1000/60-1)return;
+    const dt=last===null?0:clamp((now-last)/1000,0,.075);
+    last=Number.isFinite(now)?now:null;
+    advance(dt);
+  }
+  function loop(now){tick(now);frame=requestAnimationFrame(loop)}
+  function resetTarget(){target.inside=false}
+  function pointer(e){
+    if(e.pointerType==='touch')return;
+    const box=document.querySelector('canvas').getBoundingClientRect();
+    target.x=clamp((e.clientX-box.left)/box.width*2-1,-1,1);
+    target.y=clamp(.65-2*(e.clientY-box.top)/box.height,-1,1);
+    target.inside=true;
+  }
+  document.addEventListener('visibilitychange',()=>{last=null;resetTarget()});
+  window.addEventListener('blur',resetTarget);
+  const canvas=document.querySelector('canvas');
+  canvas.addEventListener('pointermove',pointer);canvas.addEventListener('pointerleave',resetTarget);
+  canvas.addEventListener('click',()=>play('Wink'));
+  for(const button of actionButtons){button.disabled=false;button.onclick=()=>play(button.dataset.act)}
+  for(const key of ['auto','follow']){
+    const el=document.getElementById(key);el.disabled=false;el.checked=state[key];
+    el.onchange=()=>{state[key]=el.checked;if(key==='auto')next=state.time+10+Math.random()*7};
+  }
+  document.querySelector('#pause').disabled=false;
+  document.querySelector('#pause').onclick=()=>pause(!state.paused);
+  sync();advance(0);frame=requestAnimationFrame(loop);
+  return {state,play,pause,stop(){cancelAnimationFrame(frame)},
+    sample(time,action='',elapsed=0){
+      pause(true);state.time=Math.max(0,Number.isFinite(time)?time:0);
+      target.inside=false;for(const key in follow)follow[key]=0;
+      state.action=actions.includes(action)?action:'';from=clips.Idle.sample(state.time);
+      state.elapsed=Math.max(0,Number.isFinite(elapsed)?elapsed:0);advance(0);sync();
+    },tick};
+}

@@ -1,10 +1,57 @@
 {
-	"Version": 3,
-	"FileReferences": {
-		"Moc": "Tlipoca.moc3",
-		"Textures": [
-			"Tlipoca.4096/texture_00.png"
-		],
-		"DisplayInfo": "Tlipoca.cdi3.json"
-	}
+  "Version": 3,
+  "FileReferences": {
+    "Moc": "Tlipoca.moc3",
+    "Textures": [
+      "Tlipoca.4096/texture_00.png"
+    ],
+    "DisplayInfo": "Tlipoca.cdi3.json",
+    "Motions": {
+      "Idle": [
+        {
+          "File": "motions/Idle.motion3.json",
+          "FadeInTime": 0.35,
+          "FadeOutTime": 0.35
+        }
+      ],
+      "Nod": [
+        {
+          "File": "motions/Nod.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Listen": [
+        {
+          "File": "motions/Listen.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Look": [
+        {
+          "File": "motions/Look.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Wink": [
+        {
+          "File": "motions/Wink.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ]
+    }
+  },
+  "Groups": [
+    {
+      "Target": "Parameter",
+      "Name": "EyeBlink",
+      "Ids": [
+        "ParamEyeLOpen",
+        "ParamEyeROpen"
+      ]
+    }
+  ]
 }

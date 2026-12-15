@@ -7,11 +7,16 @@ const core = process.env.CUBISM_CORE || path.join(__dirname,'vendor/live2dcubism
 const files = new Map([
   ['/',[path.join(__dirname,'index.html'),'text/html; charset=utf-8']],
   ['/viewer.js',[path.join(__dirname,'viewer.js'),'text/javascript; charset=utf-8']],
+  ['/animation.js',[path.join(__dirname,'animation.js'),'text/javascript; charset=utf-8']],
   ['/core.js',[core,'text/javascript; charset=utf-8']],
   ['/Tlipoca.model3.json',[path.join(root,'Tlipoca.model3.json'),'application/json']],
   ['/Tlipoca.moc3',[path.join(root,'Tlipoca.moc3'),'application/octet-stream']],
   ['/Tlipoca.4096/texture_00.png',[path.join(root,'Tlipoca.4096/texture_00.png'),'image/png']]
 ]);
+for(const name of ['Idle','Listen','Nod','Look','Wink']){
+  const file='motions/'+name+'.motion3.json';
+  files.set('/'+file,[path.join(root,file),'application/json']);
+}
 function createServer(){
   return http.createServer((req,res)=>{
     const entry=files.get(req.url);

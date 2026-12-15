@@ -12,6 +12,11 @@
 			"Name": "角度 Y"
 		},
 		{
+			"Id": "ParamGhostFloat",
+			"GroupId": "",
+			"Name": "幽灵漂浮"
+		},
+		{
 			"Id": "ParamAngleZ",
 			"GroupId": "",
 			"Name": "角度 Z"
@@ -150,6 +155,10 @@
 	"ParameterGroups": [],
 	"Parts": [
 		{
+			"Id": "Part12",
+			"Name": "眼睑补层"
+		},
+		{
 			"Id": "Part",
 			"Name": "05_Companion"
 		},
@@ -168,6 +177,10 @@
 		{
 			"Id": "Part5",
 			"Name": "01_Maid"
+		},
+		{
+			"Id": "Part6",
+			"Name": "06_Lids"
 		}
 	]
 }

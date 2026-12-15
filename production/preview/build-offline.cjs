@@ -16,11 +16,14 @@ function build(){
   if(!fs.existsSync(core))throw Error('请将 live2dcubismcore.min.js 放入 production/preview/vendor/ 后再试。');
   const refs=JSON.parse(text(path.join(model,'Tlipoca.model3.json'))).FileReferences;
   const files={Moc:asset(refs.Moc,'application/octet-stream'),Textures:refs.Textures.map(name=>asset(name,'image/png'))};
+  files.Motions=Object.fromEntries(Object.entries(refs.Motions).map(([name,[clip]])=>
+    [name,[{File:asset(clip.File,'application/json')}]]));
   const html=text(path.join(dir,'index.html'));
   const loader=/<!-- preview-loader -->[\s\S]*?<!-- \/preview-loader -->/;
   if(!loader.test(html))throw Error('预览模板缺少加载入口');
   const bundle='<script>'+inline(core)+'\n</script>\n<script type="module">\nwindow.tlipocaFiles='+
-    JSON.stringify(files)+';\n'+inline(path.join(dir,'viewer.js'))+'\n</script>';
+    JSON.stringify(files)+';\n'+inline(path.join(dir,'animation.js'))+'\n'+
+    inline(path.join(dir,'viewer.js')).replace("import {createPlayer} from './animation.js';",'')+'\n</script>';
   fs.writeFileSync(output,html.replace(loader,()=>bundle));
   fs.mkdirSync(path.join(dir,'vendor'),{recursive:true});
   fs.writeFileSync(path.join(dir,'vendor/offline-ready.js'),"location.replace('../../Tlipoca.html');\n");
