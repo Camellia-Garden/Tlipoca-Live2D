@@ -1,0 +1,10 @@
+{
+	"Version": 3,
+	"FileReferences": {
+		"Moc": "Tlipoca.moc3",
+		"Textures": [
+			"Tlipoca.4096/texture_00.png"
+		],
+		"DisplayInfo": "Tlipoca.cdi3.json"
+	}
+}

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>特莉波卡 · Live2D</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;background:#17161e;color:#f9f2e9;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;display:grid;place-items:center}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;width:min(1150px,96vw);height:min(920px,94svh);min-height:490px;border:1px solid #49414a;border-radius:20px;overflow:hidden}
+figure{position:relative;overflow:hidden;margin:0;background:radial-gradient(ellipse at center,#aea9b1,#817e8e 76%,#6c6979)}
+figure:before{position:absolute;content:"";inset:0;background-image:radial-gradient(#ffffff30 1px,transparent 1px);background-size:19px 19px}
+canvas{position:absolute;width:100%;height:100%;bottom:0;left:0}
+aside{background:#24222b;padding:32px;display:flex;flex-direction:column;justify-content:center;gap:26px}
+h1{font:600 34px/1.4 "Songti SC",SimSun,serif;margin:6px 0}
+small{color:#e8b7b5;letter-spacing:.2em;font:13px Georgia,serif;letter-spacing:.2em}
+p{margin:0;color:#c6bdc3;font-size:13px}
+section{border-top:1px solid #49434e;padding-top:17px}
+label{display:block;color:#e8deda;font-size:14px;margin-bottom:10px}
+div{display:flex;gap:8px}
+button{flex:1;background:#35333d;border:1px solid #514d59;color:#f5edef;font:inherit;padding:9px 4px;border-radius:7px;cursor:pointer}
+button:hover{border-color:#f4c2be}button[aria-pressed=true]{color:#37232b;background:#efbdbb;border-color:#efbdbb;font-weight:600}
+button:focus-visible{outline:2px solid white;outline-offset:3px}
+#status{font-size:12px;overflow-wrap:anywhere}
+@media(max-width:750px){
+main{width:100%;grid-template-columns:1fr;height:100svh;grid-template-rows:minmax(280px,1fr) auto;border:none;border-radius:0}
+aside{padding:14px 18px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+header,#status{grid-column:1/-1}h1{font-size:23px;display:inline;margin-right:15px}
+header p{display:inline}small{display:none}section{padding-top:9px}label{margin-bottom:5px}button{font-size:14px}
+}
+</style>
+<main>
+<figure><canvas aria-label="特莉波卡的 Live2D 模型"></canvas></figure>
+<aside>
+<header><small>TLIPOCA　✦　01</small><h1>特莉波卡</h1><p>Live2D 基础模型</p></header>
+<section><label id="outfit">衣装</label><div role="group" aria-labelledby="outfit" data-id="ParamOutfit"><button disabled value="0">女仆装</button><button disabled value="1">死神装</button></div></section>
+<section><label id="eyes">眼型</label><div role="group" aria-labelledby="eyes" data-id="ParamEyeMode"><button disabled value="0">双眼</button><button disabled value="1">三眼</button></div></section>
+<section><label id="zoom">视图</label><div role="group" aria-labelledby="zoom" data-id="zoom"><button disabled value="0">半身</button><button disabled value="1">面部</button></div></section>
+<p id="status" role="status">正在读取模型…</p>
+</aside>
+</main>
+<script src="core.js"></script>
+<script type="module" src="viewer.js"></script>
+</html>

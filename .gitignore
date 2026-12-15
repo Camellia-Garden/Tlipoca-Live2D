@@ -1,6 +1,9 @@
 # 本地工作报告与交接记录
 /reports/
 
+# 用户提供的原始参考图，本地对照工具直接读取
+/image/
+
 # 本机配置与依赖
 .env
 .env.*
@@ -9,3 +12,6 @@ node_modules/
 __pycache__/
 Thumbs.db
 Desktop.ini
+
+# 本机 Cubism Core 运行库
+/production/preview/vendor/

@@ -1,0 +1,6 @@
+*.psd binary
+*.cmo3 binary
+*.moc3 binary
+*.png binary
+*.cmd text eol=crlf
+production/model/export/*.json -text
