@@ -1,0 +1,11 @@
+# 本地工作报告与交接记录
+/reports/
+
+# 本机配置与依赖
+.env
+.env.*
+!.env.example
+node_modules/
+__pycache__/
+Thumbs.db
+Desktop.ini
