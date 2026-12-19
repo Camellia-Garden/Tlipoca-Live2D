@@ -6,7 +6,7 @@ export function compileClip(clip){
   const length=clip.Meta.Duration;
   if(!(length>0&&Number.isFinite(length)))throw Error('动作时长错误');
   const tracks=clip.Curves.map(({Id,Segments:s})=>{
-    if(['ParamEyeMode','ParamOutfit'].includes(Id))throw Error('动作禁止修改外观');
+    if(['ParamEyeMode','ParamOutfit','ParamCheek','ParamBrowLY','ParamBrowRY'].includes(Id))throw Error('动作禁止修改外观');
     if(!s.every(Number.isFinite)||s[0]!==0||s.at(-2)!==length||(s.length-2)%3)throw Error('无效动作曲线 '+Id);
     for(let i=2;i<s.length;i+=3)if(s[i]!==0||s[i+1]<=s[i-2])throw Error('仅支持递增的线性关键帧');
     return [Id,t=>{
@@ -29,10 +29,10 @@ export function createPlayer(model,motions,draw,reactions={}){
   const target={x:0,y:0,inside:false},follow={x:0,y:0,weight:0,tilt:0,lean:0,nod:0};
   const actions=Object.keys(clips).filter(name=>name!=='Idle');
   const automatic=actions.filter(name=>!['Reap','Moved','Dream','Sleep','Grab','Pinch'].includes(name));
-  let layers=[],outgoingLayers=[],manual=false,release=0;
+  let layers=[],outgoingLayers=[],manual=false,release=0,settle=0,settleLength=0;
   const duration=id=>clips[id].length;
   const holdBox=document.querySelector('#hold'),rest=document.querySelector('#reset');
-  let next=11.6,previous='',from={},pose={},last=null,frame=0;
+  let carry=null,next=11.6,previous='',from={},pose={},last=null,frame=0;
   const label=document.querySelector('#activity');
   const actionButtons=[...document.querySelectorAll('[data-act]')];
   const set=(id,value)=>{
@@ -52,8 +52,14 @@ export function createPlayer(model,motions,draw,reactions={}){
   function play(action,byHand=true){
     if(!actions.includes(action))return;
     manual=byHand;state.held=false;release=0;
-    outgoingLayers=layers.filter(l=>l.amount>.002);
-    from={...pose};state.action=action;state.elapsed=0;previous=action;
+    outgoingLayers=layers.slice();
+    // Keep an established grip through a mood change. Unrelated gestures
+    // release first, so rapid clicks can never spawn a second pair of arms.
+    const old=outgoingLayers[0],spec=reactions[action];
+    carry=old?.amount===1&&spec?.gesture&&reactions[old.name].gesture===spec.gesture?
+      {name:old.name,age:0}:null;
+    settleLength=settle=old&&!carry?1.24*Math.sqrt(old.amount):0;
+    from={...pose};state.action=action;state.elapsed=carry?spec.onset:0;previous=action;
     if(state.paused)pause(false);else sync();
   }
   function advance(dt,renderDelta=dt){
@@ -61,7 +67,14 @@ export function createPlayer(model,motions,draw,reactions={}){
     const idle=clips.Idle.sample(state.time);
     for(const key of ['ParamCheek','ParamMouthOpenY','ParamMouthForm','ParamBrowLY','ParamBrowRY'])idle[key]=0;
     if(state.action){
-      state.elapsed+=dt;
+      const wait=Math.min(dt,settle);
+      settle-=wait;
+      if(wait>0&&!settle)from={};
+      state.elapsed+=dt-wait;
+      if(carry){
+        carry.age+=dt;
+        if(carry.age>=.54)carry=null;
+      }
       const peak=duration(state.action)*.48;
       state.held=!!(manual&&state.hold&&reactions[state.action]&&state.elapsed>=peak);
       if(state.held)state.elapsed=peak;
@@ -92,27 +105,38 @@ export function createPlayer(model,motions,draw,reactions={}){
     if(state.action){
       const clip=clips[state.action],t=state.elapsed;
       const spec=reactions[state.action];
-      const fade=1-ease(t/.32);
-      if(fade)layers=outgoingLayers.map(l=>({...l,amount:l.amount*fade}));
-      if(spec){
+      const remaining=settle>0?ease(settle/settleLength):0;
+      if(settle>0){
+        const layer=outgoingLayers[0];
+        layers.push({...layer,amount:layer.amount*remaining});
+      }else if(spec){
         const amount=ease(t/spec.onset)*ease((clip.length-t)/spec.release);
-        if(amount>0)layers.push({name:state.action,amount});
+        if(amount>0){
+          const layer={name:state.action,amount};
+          if(carry)Object.assign(layer,{prior:carry.name,blend:ease(carry.age/.54)});
+          layers.push(layer);
+        }
       }
-      const incoming=ease(t/.21),outgoing=ease((t-clip.length+.43)/.43);
+      const incoming=carry?ease(carry.age/.54):ease(t/.41),outgoing=ease((t-clip.length+.43)/.43);
       const values=clip.sample(t);
       for(const id of Object.keys(idle)){
         if(id==='ParamBreath'||id==='ParamGhostFloat')continue;
         let v=values[id]??idle[id];
-        if(state.held&&['ParamEyeLOpen','ParamEyeROpen'].includes(id))v*=idle[id];
-        idle[id]=blend(blend(from[id]??idle[id],v,incoming),idle[id],outgoing);
+        const eye=id==='ParamEyeLOpen'||id==='ParamEyeROpen';
+        if(state.held&&eye)v*=idle[id];
+        // Never stretch a blink across the whole arm withdrawal.
+        const exit=eye?1-ease((settleLength-settle)/Math.min(.16,settleLength||.16)):remaining;
+        const enter=eye?ease((carry?.age??t)/.15):incoming;
+        idle[id]=settle>0?blend(idle[id],from[id]??idle[id],exit):
+          blend(blend(from[id]??idle[id],v,enter),idle[id],outgoing);
       }
     }
     if(release>0){
       release=Math.max(0,release-dt);
-      const a=ease(release/.62);
-      layers=outgoingLayers.map(l=>({...l,amount:l.amount*a})).filter(l=>l.amount>.002);
+      const a=ease(release/1.3);
+      layers=outgoingLayers.map(l=>({...l,amount:l.amount*a})).filter(l=>l.amount>0);
       for(const id of Object.keys(idle)){
-        if(id!=='ParamBreath'&&id!=='ParamGhostFloat')idle[id]=blend(idle[id],from[id]??idle[id],a);
+        if(id!=='ParamBreath'&&id!=='ParamGhostFloat')idle[id]=blend(idle[id],from[id]??idle[id],id.endsWith('Open')?ease((release-1.12)/.18):a);
       }
     }
     pose=idle;
@@ -153,7 +177,7 @@ export function createPlayer(model,motions,draw,reactions={}){
   rest.onclick=()=>{
     manual=false;
     if(state.action){
-      from={...pose};outgoingLayers=layers;release=.62;
+      from={...pose};outgoingLayers=layers;settle=0;release=1.3;
       state.action='';state.elapsed=0;state.held=false;next=state.time+15;
       if(state.paused)pause(false);else sync();
     }
@@ -161,7 +185,7 @@ export function createPlayer(model,motions,draw,reactions={}){
   sync();advance(0);frame=requestAnimationFrame(loop);
   return {state,play,pause,stop(){cancelAnimationFrame(frame)},
     sample(time,action='',elapsed=0,frameDelta=0){
-      manual=false;outgoingLayers=[];state.held=false;release=0;
+      manual=false;carry=null;settle=0;outgoingLayers=[];state.held=false;release=0;
       pause(true);state.time=Math.max(0,Number.isFinite(time)?time:0);
       target.inside=false;for(const key in follow)follow[key]=0;
       state.action=actions.includes(action)?action:'';from=clips.Idle.sample(state.time);

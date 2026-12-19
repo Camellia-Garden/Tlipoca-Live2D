@@ -2,16 +2,16 @@
 
 《犹格索托斯的庭院》特莉波卡的非官方 Live2D 半身模型。女仆装与死神装、双眼与三眼可独立切换。网页预览包含循环待机、3 个基础动作和 20 组小幽灵联动。
 
-[20 组互动图鉴](production/preview/Reactions.jpg) · [65 秒双画面演示](production/preview/Tlipoca-v04.mp4) · [眼型切换特写](production/preview/Tlipoca-v03.mp4)
+[20 组互动图鉴](production/preview/Reactions.jpg) · [面部特写](production/preview/Faces.png) · [两套衣装同步动作对照 · 60 fps](production/preview/Tlipoca-v05.mp4) · [眼型切换特写](production/preview/Tlipoca-v03.mp4)
 
 ![特莉波卡抱着小幽灵](production/preview/Tlipoca.png)
 
 **离线预览**　安装 Node.js，将 `live2dcubismcore.min.js` 放入 `production/preview/vendor/`，在 Windows 上双击 [Start-Preview.cmd](production/preview/Start-Preview.cmd)。也可运行 `node production/preview/build-offline.cjs`，再用浏览器打开根目录的 `Tlipoca.html`。
 
-**互动**　点击画面眨单眼。勾选「保持」再选择「她和小幽灵」中的动作，可以保留神态并继续呼吸。「收起动作」回到待机。关闭「自主动作」和「跟随」即可只看待机。
+**互动**　点击画面眨单眼。勾选「保持」再选择「她和小幽灵」中的动作，可以保留神态并继续呼吸。相同手势切换神态时会保持手位，换手势会先收手。点击「收起动作」回到待机。关闭「自主动作」和「跟随」即可只看待机。
 
 **工程**　[基础模型](production/model/Tlipoca_v02.cmo3) · [人物 PSD](production/psd/Tlipoca_v02.psd) · [互动补层 PSD](production/psd/Tlipoca_Reactions.psd) · [动作与运行模型](production/model/export) · [网页互动素材](production/model/ensemble)
 
-独立 Cubism Viewer 可打开 `export/Tlipoca.model3.json` 查看基础绑定与动作曲线。手势、道具、小幽灵表情和部分面部细节由网页播放器合成。衣装及眼型参数 `ParamOutfit` 和 `ParamEyeMode` 均使用 0 或 1 切换。
+独立 Cubism Viewer 可打开 `export/Tlipoca.model3.json` 查看基础绑定与动作曲线。网页播放器负责手臂关节、分衣装袖型、道具、小幽灵表情和部分面部细节。衣装及眼型参数 `ParamOutfit` 和 `ParamEyeMode` 均使用 0 或 1 切换。
 
 角色与原画来自骨钉工作室的[《犹格索托斯的庭院》](https://store.steampowered.com/app/2194530/)。仓库不含原始参考图和 Cubism Core。

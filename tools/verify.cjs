@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {createServer}=require('../production/preview/serve.cjs');
 const {build,output}=require('../production/preview/build-offline.cjs');
-const dest=path.resolve(__dirname,'../reports/runtime-v04');
+const dest=path.resolve(__dirname,'../reports/runtime-v05');
 async function ready(page){
   await page.waitForFunction(()=>window.tlipoca?.player.state.time>.08,null,{timeout:12000});
   const startup=await page.evaluate(()=>{
@@ -39,6 +39,8 @@ async function check(){
     const initial=await ready(page);
     assert.equal(initial.meshes.length,22);
     assert.equal(initial.params.ParamOutfit,0);assert.equal(initial.params.ParamEyeMode,0);
+    const face=await page.evaluate(require('./face.cjs'));
+    console.log('Face registration',face);
     const geometry=await page.evaluate(require('./geometry.cjs'));
     for(const [key,value] of Object.entries(geometry.peakPercent))
       assert(value<(key.startsWith('chin')?4:1),key+' '+value+'%');
@@ -104,6 +106,8 @@ async function check(){
       player.sample(0);choose(0);select('zoom',0);select('ParamOutfit',0);
       return stats;
     });
+    const facialPixels=await page.evaluate(require('./face-pixels.cjs'));
+    console.log('Face pixels',facialPixels);
     const duet=await page.evaluate(()=>{
       const {player,model,reactions,snapshot}=tlipoca;
       const select=(id,value)=>document.querySelector('[data-id="'+id+'"] button[value="'+value+'"]').click();
@@ -130,7 +134,13 @@ async function check(){
       select('ParamOutfit',0);player.sample(0);
       const click=id=>document.getElementById(id).click();
       let now=0;
-      const step=n=>{for(let i=0;i<n;i++)player.tick(now+=50)};
+      const step=n=>{
+        for(let i=0;i<n;i++){
+          player.tick(now+=50);
+          result.maxLayers=Math.max(result.maxLayers,tlipoca.layers.length);
+          if(tlipoca.layers.length>1)throw Error('Overlapping gestures');
+        }
+      };
       click('hold');
       document.querySelector('[data-act="Sulky"]').click();step(59);
       if(!player.state.held)throw Error('Did not hold');
@@ -138,16 +148,40 @@ async function check(){
       select('ParamEyeMode',1);select('ParamOutfit',1);step(13);
       if(tlipoca.eyePhase!==1||at!==player.state.elapsed||before.ParamBreath===snapshot().params.ParamBreath)
         throw Error('Held expression froze breathing or eye mode');
-      click('reset');step(15);
+      for(const hug of ['Spin','Cuddle','Dream','Sulky']){
+        player.play(hug);
+        for(let i=0;i<17;i++){
+          step(1);
+          if(tlipoca.layers.length!==1||tlipoca.layers[0].name!==hug||tlipoca.layers[0].amount!==1)
+            throw Error('Dropped the ghost '+hug);
+        }
+      }
+      player.play('Grab');step(9);
+      if(tlipoca.layers[0]?.name!=='Sulky'||tlipoca.layers[0].amount>=1)throw Error('Missing withdrawal');
+      player.play('Read');step(60);
+      if(tlipoca.layers[0]?.name!=='Read')throw Error('Lost next gesture');
+      click('reset');step(28);
       if(tlipoca.layers.length||player.state.action||snapshot().params.ParamCheek!==0)throw Error('Stale layer');
       click('hold');
       for(const id of ['Reap','Spin','Grab','Shy','Read','Wink']){
         player.play(id);step(6);
-        result.maxLayers=Math.max(result.maxLayers,tlipoca.layers.length);
         if(player.state.action!==id||gl.getError()!==gl.NO_ERROR)throw Error('Cannot interrupt '+id);
       }
       step(70);
       if(tlipoca.layers.length||player.state.action)throw Error('Stale action');
+      // Read real composited pixels during hand-off, with both costumes.
+      result.minAlpha=255;
+      for(const o of [0,1]){
+        select('ParamOutfit',o);
+        for(const t of [0,.07,.13,.18,.23,.38,.58,.83,1.2,2,3.6,4.45,4.51]){
+          player.sample(t,'Shy',t);
+          const m=Math.min(canvas.width/1402,canvas.height/1842);
+          const w=Math.floor(m*330),h=Math.floor(m*620),data=new Uint8Array(w*h*4);
+          gl.readPixels(Math.floor(canvas.width/2-w/2),Math.floor(52*m),w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);
+          for(let i=3;i<data.length;i+=4)result.minAlpha=Math.min(result.minAlpha,data[i]);
+          if(result.minAlpha<245||gl.getError()!==gl.NO_ERROR)throw Error('Garment gap '+[o,t,result.minAlpha]);
+        }
+      }
       player.sample(0);select('ParamEyeMode',0);select('ParamOutfit',0);
       return result;
     });
@@ -310,7 +344,7 @@ async function check(){
       }
     }finally{await offline.close()}
     assert.deepEqual(errors,[]);
-    const result={meshCount:initial.meshes.length,vertexCount:initial.meshes.reduce((n,m)=>n+m.vertices.length/2,0),geometry,timing,eyeCheck,duet,autoplay,results,errors};
+    const result={meshCount:initial.meshes.length,vertexCount:initial.meshes.reduce((n,m)=>n+m.vertices.length/2,0),face,facialPixels,geometry,timing,eyeCheck,duet,autoplay,results,errors};
     fs.writeFileSync(path.join(dest,'verification.json'),JSON.stringify(result,null,2));
     console.log('PASS',result.meshCount,'meshes',result.vertexCount,'vertices',results.length*5,'states',geometry,timing);
   }finally{if(browser)await browser.close();server.close()}

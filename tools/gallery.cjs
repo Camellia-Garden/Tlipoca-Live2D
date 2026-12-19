@@ -46,6 +46,25 @@ async function gallery(){
       return sheet.toDataURL('image/jpeg',.95).split(',')[1];
     });
     fs.writeFileSync(path.join(dir,'Reactions.jpg'),Buffer.from(image,'base64'));
+    const faces=await page.evaluate(()=>{
+      const {player,reactions}=tlipoca,c=document.querySelector('canvas');
+      const dst=document.createElement('canvas'),g=dst.getContext('2d');
+      dst.width=1440;dst.height=1760;
+      c.style.cssText='width:640px;height:640px';
+      const choose=(id,v)=>document.querySelector('[data-id="'+id+'"] button[value="'+v+'"]').click();
+      choose('zoom',1);
+      g.fillStyle='#24222b';g.fillRect(0,0,dst.width,dst.height);
+      for(const [n,id] of Object.keys(reactions).entries()){
+        const x=n%4*360,y=Math.floor(n/4)*352;
+        choose('ParamOutfit',n%2);choose('ParamEyeMode',(n>>1)%2);
+        player.sample(1.8,id,2.24);
+        g.drawImage(c,c.width*.185,c.height*.305,c.width*.63,c.height*.54,x+2,y+2,356,305);
+        g.fillStyle='#fae9e7';g.font='500 22px Microsoft YaHei';g.textAlign='center';
+        g.fillText(reactions[id].label,x+180,y+337);
+      }
+      return dst.toDataURL('image/png').split(',')[1];
+    });
+    fs.writeFileSync(path.join(dir,'Faces.png'),Buffer.from(faces,'base64'));
   }finally{await browser.close()}
 }
 gallery().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,0 +1,118 @@
+// Browser-side regression for the actual vertex buffers sent to WebGL.
+// Inverse rotation must recover the neutral artist coordinates in both eye modes.
+module.exports=async function checkFace(){
+  const {model,moc}=tlipoca;
+  const {createCast}=await import('/ensemble.js');
+  const {compileClip}=await import('/animation.js');
+  const read=async url=>(await fetch(url)).json();
+  const refs=(await read('Tlipoca.model3.json')).FileReferences;
+  const parts=await read('cast.json'),reactions=await read('reactions.json');
+  if(parts.pink)throw Error('Unexpected blush layer');
+  const m=Live2DCubismCore.Model.fromMoc(moc),p=m.parameters,d=m.drawables,ci=m.canvasinfo;
+  m.update();
+  const roots=[];
+  const rig=createCast(m,parts,reactions,(part,x,y)=>roots.push([part,x,y]));
+  const rest=d.vertexPositions.map(v=>v.slice());
+  const ids=d.ids.map((id,i)=>/^(Face_Base|Brow_[AB]|Eye_.*|Mouth|Cheek_Mark|Lid_.*)$/.test(id)?i:-1).filter(i=>i>=0);
+  if(ids.length!==11)throw Error('Face mesh coverage '+ids.length);
+  const clips={};
+  for(const [id,[ref]] of Object.entries(refs.Motions)){
+    const raw=await read(ref.File);
+    if(raw.Curves.some(c=>/^(ParamCheek|ParamBrow)/.test(c.Id)))throw Error('Unwanted facial warp '+id);
+    clips[id]=compileClip(raw);
+  }
+  let maxError=0,samples=0,peakShoulderTravel=0,minAreaRatio=Infinity,maxAreaRatio=0;
+  const garments=d.ids.map((id,i)=>/^(Maid_Dress|Maid_Bow|Reaper_Cape|Reaper_Ties|Reaper_Hood)$/.test(id)?i:-1).filter(i=>i>=0);
+  const area=(v,a,b,c)=>(v[2*b]-v[2*a])*(v[2*c+1]-v[2*a+1])-(v[2*b+1]-v[2*a+1])*(v[2*c]-v[2*a]);
+  const px=ci.PixelsPerUnit;
+  // Independently track a point inside each garment, then compare it to
+  // the actual render calls. A constant bone length cannot detect a sliding root.
+  let maxShoulderOffset=0;
+  function attachment(id,x){
+    const i=d.ids.indexOf(id),tri=d.indices[i],v=rest[i];
+    const point=[(x-ci.CanvasOriginX)/px,(ci.CanvasOriginY-951)/px];
+    const cross=(a,b)=>(v[2*a]-point[0])*(v[2*b+1]-point[1])-(v[2*a+1]-point[1])*(v[2*b]-point[0]);
+    for(let j=0;j<tri.length;j+=3){
+      const a=tri[j],b=tri[j+1],c=tri[j+2],total=area(v,a,b,c);
+      if(Math.abs(total)<1e-10)continue;
+      const weights=[cross(b,c)/total,cross(c,a)/total,cross(a,b)/total];
+      if(Math.min(...weights)<-1e-5)continue;
+      return ()=>{
+        const live=rig.vertices(i);
+        const sum=k=>[a,b,c].reduce((s,n,l)=>s+live[n*2+k]*weights[l],0);
+        return [ci.CanvasOriginX+px*sum(0),ci.CanvasOriginY-px*sum(1)];
+      };
+    }
+    throw Error('Missing garment surface '+id);
+  }
+  const pins=['Maid_Dress','Reaper_Cape'].map(id=>[498,830].map(x=>attachment(id,x)));
+  function inspect(values,time=0,layers=[]){
+    p.values.set(p.defaultValues);
+    for(const [id,value] of Object.entries(values))p.values[p.ids.indexOf(id)]=value;
+    m.update();
+    const scene=rig.prepare({time,layers});
+    roots.length=0;
+    rig.upper();
+    if(roots.length!==2)throw Error('Wrong arm count');
+    for(const [side,[part,x,y]] of roots.entries()){
+      if(part!==(values.ParamOutfit?parts.reaperUpper:parts.maidUpper))throw Error('Wrong sleeve');
+      const [tx,ty]=pins[values.ParamOutfit][side]();
+      const gap=Math.hypot(x-tx,y-ty);
+      if(!(gap<12))throw Error('Shoulder offset '+[time,side,gap,layers[0]?.name]);
+      maxShoulderOffset=Math.max(maxShoulderOffset,gap);
+    }
+    for(const k of garments){
+      const tri=d.indices[k],v=rig.vertices(k),raw=d.vertexPositions[k];
+      for(let j=0;j<tri.length;j+=3){
+        const a=tri[j],b=tri[j+1],c=tri[j+2];
+        const original=area(raw,a,b,c);
+        if(Math.abs(original)*px*px<1)continue;
+        const ratio=area(v,a,b,c)/original;
+        if(!(ratio>.1))throw Error('Fold '+[d.ids[k],layers[0]?.name,time,j,ratio]);
+        minAreaRatio=Math.min(minAreaRatio,ratio);maxAreaRatio=Math.max(maxAreaRatio,ratio);
+      }
+      for(let j=0;j<v.length;j+=2)peakShoulderTravel=Math.max(peakShoulderTravel,Math.hypot(v[j]-raw[j],v[j+1]-raw[j+1])*px);
+    }
+    for(const arm of scene.arms){
+      if(!Number.isFinite(arm.wx+arm.wy)||Math.abs(Math.hypot(arm.x-arm.sx,arm.y-arm.sy,arm.upperDepth)-336)>.01)
+        throw Error('Detached upper arm');
+    }
+    const i=d.ids.indexOf('Face_Base'),v=rig.vertices(i),neutral=rest[i];
+    const axis=a=>Math.atan2(a[3]-a[1],a[2]-a[0]);
+    const theta=axis(v)-axis(neutral),c=Math.cos(theta),s=Math.sin(theta);
+    for(const k of ids){
+      const flat=rig.vertices(k),src=rest[k];
+      for(let j=0;j<flat.length;j+=2){
+        const dx=src[j]-neutral[0],dy=src[j+1]-neutral[1];
+        const error=px*Math.hypot(flat[j]-v[0]-dx*c+dy*s,flat[j+1]-v[1]-dx*s-dy*c);
+        if(!(error<.01))throw Error(d.ids[k]+' distortion '+error);
+        maxError=Math.max(maxError,error);
+      }
+    }
+    samples++;
+  }
+  for(const [name,clip] of Object.entries(clips)){
+    if(reactions[name]){
+      const peak=clip.sample(clip.length*.48);
+      const expected=['Sleep','Dream'].includes(name)?0:1;
+      if(peak.ParamEyeLOpen!==expected||peak.ParamEyeROpen!==expected)throw Error('Held eye '+name);
+    }
+    let partial=0;
+    for(let i=0;i<=Math.round(clip.length*60);i++){
+      const time=i/60;
+      const pose=clip.sample(time);
+      partial=[pose.ParamEyeLOpen,pose.ParamEyeROpen].some(v=>v>.001&&v<.999)?partial+1:0;
+      if(partial>16)throw Error('Stuck lid '+name);
+      const spec=reactions[name],ease=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
+      const layers=spec?[{name,amount:ease(time/spec.onset)*ease((clip.length-time)/spec.release)}]:[];
+      inspect({...clips.Idle.sample(time),...pose,ParamOutfit:i%2,ParamEyeMode:(i>>1)%2},time,layers);
+    }
+  }
+  for(const x of [-1,1])for(const y of [-1,1])for(const breath of [0,1])
+    inspect({ParamAngleZ:-15*x,ParamAngleY:13*y,ParamBodyAngleZ:-5.9*x,ParamBreath:breath,
+      ParamEyeLOpen:0,ParamEyeROpen:0,ParamEyeMode:breath,ParamOutfit:breath});
+  if(model===m)throw Error('Test mutated viewer');
+  m.release();
+  if(peakShoulderTravel<20)throw Error('Static shoulders');
+  return {samples,maxError,meshes:ids.length,peakShoulderTravel,maxShoulderOffset,minAreaRatio,maxAreaRatio};
+};

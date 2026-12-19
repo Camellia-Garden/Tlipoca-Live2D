@@ -26,7 +26,7 @@ function build(){
   const bundle='<script>'+inline(core)+'\n</script>\n<script type="module">\nwindow.tlipocaFiles='+
     JSON.stringify(files)+';\n'+inline(path.join(dir,'animation.js'))+'\n'+
     inline(path.join(dir,'ensemble.js'))+'\n'+
-    inline(path.join(dir,'viewer.js')).replace("import {createCast} from './ensemble.js';",'').replace("import {createPlayer} from './animation.js';",'')+'\n</script>';
+    inline(path.join(dir,'viewer.js')).replace("import {createCast,sleevePoint} from './ensemble.js';",'').replace("import {createPlayer} from './animation.js';",'')+'\n</script>';
   fs.writeFileSync(output,html.replace(loader,()=>bundle));
   fs.mkdirSync(path.join(dir,'vendor'),{recursive:true});
   fs.writeFileSync(path.join(dir,'vendor/offline-ready.js'),"location.replace('../../Tlipoca.html');\n");

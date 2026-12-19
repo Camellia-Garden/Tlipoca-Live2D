@@ -24,7 +24,7 @@ function pulse(t,start,down,hold,up){
 function blink(...events){
   return t=>1-Math.max(0,...events.map(([start,down=.085,hold=.06,up=.125])=>pulse(t,start,down,hold,up)));
 }
-const keys={browL:'ParamBrowLY',browR:'ParamBrowRY',form:'ParamMouthForm',mouth:'ParamMouthOpenY',cheek:'ParamCheek',breath:'ParamBreath',tilt:'ParamAngleZ',lean:'ParamBodyAngleZ',nod:'ParamAngleY',
+const keys={form:'ParamMouthForm',mouth:'ParamMouthOpenY',breath:'ParamBreath',tilt:'ParamAngleZ',lean:'ParamBodyAngleZ',nod:'ParamAngleY',
   left:'ParamEyeLOpen',right:'ParamEyeROpen',ghost:'ParamGhostFloat',x:'ParamEyeBallX',y:'ParamEyeBallY'};
 const fps=60;
 // Ramer-Douglas-Peucker with vertical error, preserving exact starts, stops and holds.
@@ -101,31 +101,31 @@ write('Wink',3.4,{
   nod:shape([0,0],[.69,-7],[1.55,5],[3.4,0]),x:()=>0,y:()=>0
 });
 // Portrait pairings. Tone is carried both by the face and by the companion's timing.
-// id, label, mouth, ghost, gesture, tilt, lean, pitch, gaze x/y, eye opening, blush, brow, seconds
+// id, label, mouth, ghost, gesture, tilt, lean, pitch, gaze x/y, seconds
 const pairs=[
- ['Shy','害羞','worry','shyGhost','shy',-11,-3,-8,-.53,-.32,.92,.95,.35,4.6],
- ['Happy','抱黑猫','smile','normal','cat',13,3,5,0,-.1,0,.68,.2,5.4],
- ['Vow','抚胸','tiny','normal','vow',9,3,4,-.55,.18,.94,.18,.15,4.4],
- ['Grab','提尾巴','worry','surprised','grip',-13,-4,2,-.85,-.12,1,.37,.45,4.8],
- ['Pinch','捏尾巴','pout','squint','grip',-8,-3,-4,-.86,-.18,.88,.46,-.27,4.6],
- ['Dismay','无语','tiny','gloom','cuff',7,1,-8,-.73,-.52,.58,.08,-.6,5.2],
- ['Cuddle','抱紧','smile','content','hug',15,4,-8,-.25,-.65,.89,.52,.32,5.6],
- ['Spin','晕乎乎','tiny','dizzy','hug',-17,-4,0,.48,-.6,1,.39,.42,5.2],
- ['Sulky','气鼓鼓','pout','puffed','hug',-9,-3,-6,-.7,-.31,.52,.46,-.94,4.8],
- ['Amazed','星星眼','round','shine','',-15,-5,9,.67,.52,1,.48,.83,4.2],
- ['Reap','执镰','tiny','normal','blade',8,4,6,.3,-.1,.94,.05,-.4,6],
- ['Butterfly','捧脸','round','shine','palms',-5,1,12,.05,.93,1,.8,.8,5.8],
- ['Nervous','紧张','worry','nervous','',6,2,-3,.6,.05,1,.19,.55,4.2],
- ['Victory','得意','smile','shine','',-16,-5,9,-.15,.41,.91,.68,-.08,4.6],
- ['Sleep','打盹','tiny','dozy','',20,4,-13,0,-.6,0,.43,.16,7],
- ['Dream','贴贴','smile','content','hug',-19,-4,-9,0,-.6,0,.6,.13,6.4],
- ['Moved','喜极而泣','laugh','shyGhost','shy',8,3,8,0,.16,0,.86,.61,5.8],
- ['Read','读书','tiny','dozy','book',-7,-2,-11,-.28,-.81,.77,.13,.1,6.8],
- ['Fluster','慌张','worry','surprised','shy',12,2,-4,.74,.31,1,.62,.85,4.4],
- ['Reach','招手','smile','shyGhost','wave',-14,-4,6,.52,.33,.96,.5,.43,4.8]
+ ['Shy','害羞','worry','shyGhost','shy',-11,-3,-8,-.53,-.32,4.6],
+ ['Happy','抱黑猫','smile','normal','cat',13,3,5,0,-.1,5.4],
+ ['Vow','抚胸','tiny','normal','vow',9,3,4,-.55,.18,4.4],
+ ['Grab','提尾巴','worry','surprised','grip',-13,-4,2,-.85,-.12,4.8],
+ ['Pinch','捏尾巴','pout','squint','grip',-8,-3,-4,-.86,-.18,4.6],
+ ['Dismay','无语','tiny','gloom','cuff',7,1,-8,-.73,-.52,5.2],
+ ['Cuddle','抱紧','smile','content','hug',15,4,-8,-.25,-.65,5.6],
+ ['Spin','晕乎乎','tiny','dizzy','hug',-17,-4,0,.48,-.6,5.2],
+ ['Sulky','气鼓鼓','pout','puffed','hug',-9,-3,-6,-.7,-.31,4.8],
+ ['Amazed','星星眼','round','shine','',-15,-5,9,.67,.52,4.2],
+ ['Reap','执镰','tiny','normal','blade',8,4,6,.3,-.1,6],
+ ['Butterfly','捧脸','round','shine','palms',-5,1,12,.05,.93,5.8],
+ ['Nervous','紧张','worry','nervous','',6,2,-3,.6,.05,4.2],
+ ['Victory','得意','smile','shine','',-16,-5,9,-.15,.41,4.6],
+ ['Sleep','打盹','tiny','dozy','',20,4,-13,0,-.6,7],
+ ['Dream','贴贴','smile','content','hug',-19,-4,-9,0,-.6,6.4],
+ ['Moved','喜极而泣','laugh','shyGhost','shy',8,3,8,0,.16,5.8],
+ ['Read','读书','tiny','dozy','book',-7,-2,-11,-.28,-.81,6.8],
+ ['Fluster','慌张','worry','surprised','shy',12,2,-4,.74,.31,4.4],
+ ['Reach','招手','smile','shyGhost','wave',-14,-4,6,.52,.33,4.8]
 ];
 const reactions={};
-for(const [name,label,mouth,ghost,gesture,tilt,lean,pitch,x,y,openness,cheek,brow,duration] of pairs){
+for(const [name,label,mouth,ghost,gesture,tilt,lean,pitch,x,y,duration] of pairs){
   if(!Number.isFinite(duration))throw Error('Invalid pairing '+name);
   const quick=['Grab','Pinch','Fluster','Amazed','Nervous','Sulky'].includes(name);
   const slow=['Sleep','Dream'].includes(name);
@@ -134,8 +134,9 @@ for(const [name,label,mouth,ghost,gesture,tilt,lean,pitch,x,y,openness,cheek,bro
   const hold=t=>ease((t-.3)/onset)*ease((duration-t)/release);
   const wobble=t=>Math.sin((t-onset)*TAU/(name==='Spin'?1.12:2.9))*hold(t);
   const focus=t=>ease(t/(onset*.64))*ease((duration-t)/.7);
-  const blinkOnce=blink([duration*.69,slow ? .16:.09,.08,.15]);
-  const eyes=t=>(1-(1-openness)*envelope(t))*(openness>0?blinkOnce(t):1);
+  // The held pose is either fully awake or deliberately asleep.
+  // Only the brief transition of an actual blink uses intermediate openings.
+  const eyes=slow?blink([1.19,.19,duration-2.39,.22]):blink([duration*.69,.09,.065,.14]);
   const face=mouth==='smile'||mouth==='laugh'?1:mouth==='pout'?-.95:mouth==='worry'?-.5:0;
   write(name,duration,{
     tilt:t=>tilt*envelope(t)+(name==='Spin'?7:slow?1.4:2.1)*wobble(t),
@@ -143,11 +144,11 @@ for(const [name,label,mouth,ghost,gesture,tilt,lean,pitch,x,y,openness,cheek,bro
     nod:t=>pitch*envelope(t)+(quick?4:1.4)*wobble(t),
     x:t=>x*focus(t)+(name==='Read' ? .49*Math.sin(4*t)*hold(t):0)+(name==='Nervous' ? .29*Math.sin(7*t)*hold(t):0),
     y:t=>y*focus(t),left:eyes,right:eyes,
-    browL:t=>brow*envelope(t),browR:t=>brow*envelope(t)*.86,
-    form:t=>face*envelope(t),cheek:t=>cheek*envelope(t),
+    form:t=>face*envelope(t),
     mouth:t=>(mouth==='laugh' ? .84:mouth==='round' ? .52:mouth==='tiny' ? .19:0)*envelope(t)
   });
-  reactions[name]={label,mouth,ghost,gesture,onset:gesture==='grip'?1.02:onset,release};
+  reactions[name]={label,mouth,ghost,gesture,onset:gesture?Math.max(onset,gesture==='grip'?1.78:1.54):onset,
+    release:gesture?(gesture==='grip'?1.72:1.48):release};
 }
 const castDir=path.resolve(dir,'../ensemble');
 fs.mkdirSync(castDir,{recursive:true});
