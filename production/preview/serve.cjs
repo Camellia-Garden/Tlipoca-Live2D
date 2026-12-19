@@ -13,8 +13,13 @@ const files = new Map([
   ['/Tlipoca.moc3',[path.join(root,'Tlipoca.moc3'),'application/octet-stream']],
   ['/Tlipoca.4096/texture_00.png',[path.join(root,'Tlipoca.4096/texture_00.png'),'image/png']]
 ]);
-for(const name of ['Idle','Listen','Look','Wink']){
-  const file='motions/'+name+'.motion3.json';
+files.set('/ensemble.js',[path.join(__dirname,'ensemble.js'),'text/javascript; charset=utf-8']);
+for(const file of ['reactions.json','cast.json','cast.png']){
+  files.set('/'+file,[path.join(root,'../ensemble',file),file.endsWith('.png')?'image/png':'application/json']);
+}
+const refs=JSON.parse(fs.readFileSync(path.join(root,'Tlipoca.model3.json'))).FileReferences;
+for(const [{File:file}] of Object.values(refs.Motions)){
+  if(!/^motions\/[A-Za-z]+\.motion3\.json$/.test(file))throw Error('Invalid motion file');
   files.set('/'+file,[path.join(root,file),'application/json']);
 }
 function createServer(){

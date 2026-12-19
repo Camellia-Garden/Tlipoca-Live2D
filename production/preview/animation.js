@@ -22,12 +22,16 @@ export function compileClip(clip){
     return Object.fromEntries(tracks.map(([id,fn])=>[id,fn(t)]));
   }};
 }
-export function createPlayer(model,motions,draw){
+export function createPlayer(model,motions,draw,reactions={}){
   const clips=Object.fromEntries(Object.entries(motions).map(([key,m])=>[key,compileClip(m)]));
   const p=model.parameters,index=Object.fromEntries(p.ids.map((id,i)=>[id,i]));
-  const state={time:0,paused:false,auto:true,follow:true,action:'',elapsed:0};
+  const state={time:0,paused:false,auto:true,follow:true,action:'',elapsed:0,hold:false,held:false};
   const target={x:0,y:0,inside:false},follow={x:0,y:0,weight:0,tilt:0,lean:0,nod:0};
-  const actions=['Listen','Look','Wink'];
+  const actions=Object.keys(clips).filter(name=>name!=='Idle');
+  const automatic=actions.filter(name=>!['Reap','Moved','Dream','Sleep','Grab','Pinch'].includes(name));
+  let layers=[],outgoingLayers=[],manual=false,release=0;
+  const duration=id=>clips[id].length;
+  const holdBox=document.querySelector('#hold'),rest=document.querySelector('#reset');
   let next=11.6,previous='',from={},pose={},last=null,frame=0;
   const label=document.querySelector('#activity');
   const actionButtons=[...document.querySelectorAll('[data-act]')];
@@ -45,23 +49,30 @@ export function createPlayer(model,motions,draw){
     pause.setAttribute('aria-pressed',String(state.paused));
   }
   function pause(on){state.paused=on;last=null;sync()}
-  function play(action){
+  function play(action,byHand=true){
     if(!actions.includes(action))return;
+    manual=byHand;state.held=false;release=0;
+    outgoingLayers=layers.filter(l=>l.amount>.002);
     from={...pose};state.action=action;state.elapsed=0;previous=action;
     if(state.paused)pause(false);else sync();
   }
   function advance(dt,renderDelta=dt){
     state.time+=dt;
     const idle=clips.Idle.sample(state.time);
+    for(const key of ['ParamCheek','ParamMouthOpenY','ParamMouthForm','ParamBrowLY','ParamBrowRY'])idle[key]=0;
     if(state.action){
       state.elapsed+=dt;
-      if(state.elapsed>=clips[state.action].length){
+      const peak=duration(state.action)*.48;
+      state.held=!!(manual&&state.hold&&reactions[state.action]&&state.elapsed>=peak);
+      if(state.held)state.elapsed=peak;
+      if(state.elapsed>=duration(state.action)){
+        state.held=false;outgoingLayers=[];
         state.action='';state.elapsed=0;next=state.time+13+Math.random()*12;sync();
       }
     }else if(!state.paused&&state.auto&&state.time>=next&&!(target.inside&&state.follow)
       &&idle.ParamEyeLOpen>.99&&idle.ParamEyeROpen>.99){
-      const options=actions.filter(name=>name!==previous);
-      play(options[Math.floor(Math.random()*options.length)]);
+      const options=automatic.filter(name=>name!==previous);
+      play(options[Math.floor(Math.random()*options.length)],false);
     }
     const wanted=state.follow&&target.inside;
     const chase=(v,to,lag)=>blend(v,to,1-Math.exp(-dt/lag));
@@ -76,17 +87,37 @@ export function createPlayer(model,motions,draw){
     idle.ParamAngleZ=idle.ParamAngleZ*(1-.62*follow.weight)+follow.tilt;
     idle.ParamAngleY+=follow.nod;
     idle.ParamBodyAngleZ+=follow.lean;
+    layers=[];
     // A new action starts at the displayed pose. Breathing and the ghost never rewind.
     if(state.action){
       const clip=clips[state.action],t=state.elapsed;
+      const spec=reactions[state.action];
+      const fade=1-ease(t/.32);
+      if(fade)layers=outgoingLayers.map(l=>({...l,amount:l.amount*fade}));
+      if(spec){
+        const amount=ease(t/spec.onset)*ease((clip.length-t)/spec.release);
+        if(amount>0)layers.push({name:state.action,amount});
+      }
       const incoming=ease(t/.21),outgoing=ease((t-clip.length+.43)/.43);
-      for(const [id,v] of Object.entries(clip.sample(t))){
+      const values=clip.sample(t);
+      for(const id of Object.keys(idle)){
+        if(id==='ParamBreath'||id==='ParamGhostFloat')continue;
+        let v=values[id]??idle[id];
+        if(state.held&&['ParamEyeLOpen','ParamEyeROpen'].includes(id))v*=idle[id];
         idle[id]=blend(blend(from[id]??idle[id],v,incoming),idle[id],outgoing);
+      }
+    }
+    if(release>0){
+      release=Math.max(0,release-dt);
+      const a=ease(release/.62);
+      layers=outgoingLayers.map(l=>({...l,amount:l.amount*a})).filter(l=>l.amount>.002);
+      for(const id of Object.keys(idle)){
+        if(id!=='ParamBreath'&&id!=='ParamGhostFloat')idle[id]=blend(idle[id],from[id]??idle[id],a);
       }
     }
     pose=idle;
     for(const [id,value] of Object.entries(pose))set(id,value);
-    draw(renderDelta);
+    draw(renderDelta,{time:state.time,layers,action:state.action,elapsed:state.elapsed,length:clips[state.action]?.length||0});
   }
   function tick(now){
     if(state.paused||document.hidden){last=null;return}
@@ -116,9 +147,21 @@ export function createPlayer(model,motions,draw){
   }
   document.querySelector('#pause').disabled=false;
   document.querySelector('#pause').onclick=()=>pause(!state.paused);
+  holdBox.disabled=false;
+  holdBox.onchange=()=>{state.hold=holdBox.checked};
+  rest.disabled=false;
+  rest.onclick=()=>{
+    manual=false;
+    if(state.action){
+      from={...pose};outgoingLayers=layers;release=.62;
+      state.action='';state.elapsed=0;state.held=false;next=state.time+15;
+      if(state.paused)pause(false);else sync();
+    }
+  };
   sync();advance(0);frame=requestAnimationFrame(loop);
   return {state,play,pause,stop(){cancelAnimationFrame(frame)},
     sample(time,action='',elapsed=0,frameDelta=0){
+      manual=false;outgoingLayers=[];state.held=false;release=0;
       pause(true);state.time=Math.max(0,Number.isFinite(time)?time:0);
       target.inside=false;for(const key in follow)follow[key]=0;
       state.action=actions.includes(action)?action:'';from=clips.Idle.sample(state.time);

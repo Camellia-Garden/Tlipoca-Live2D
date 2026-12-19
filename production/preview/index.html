@@ -49,11 +49,42 @@ aside{padding:16px 22px;gap:10px}
 section{padding-top:9px}label{margin-bottom:6px}button{padding:6px 4px}
 h1{font-size:28px;margin:2px 0}
 }
+main{grid-template-columns:minmax(0,1fr) 345px}
+aside{gap:12px;padding:18px 22px}
+section{padding-top:10px}
+h1{font-size:28px;margin:0}
+.hold{display:flex;align-items:center;gap:5px;font-size:13px;color:#d7c5ce}
+.settings{gap:10px}.settings button{font-size:13px;padding:5px 2px}
+#reset{flex:1.6}
+button{padding:7px 2px;font-size:14px}
+#pairs{gap:6px;grid-template-columns:repeat(4,1fr)}
+#pairs button{font-size:13px}
+@media(min-width:751px) and (max-height:850px){
+aside{gap:9px;padding:14px 20px}
+section{padding-top:7px}
+button{padding:6px 1px}
+}
+#pairs button{padding:6px 2px}
+section:has([data-id]){display:flex;align-items:center;gap:20px}
+section:has([data-id]) label{margin:0}
+[data-id]{flex:1}
+@media(max-width:750px){
+main{grid-template-columns:1fr;grid-template-rows:minmax(300px,1fr) auto;min-height:740px}
+aside{gap:8px;padding:10px 14px}
+#duo{grid-column:1/-1}
+#pairs{grid-template-columns:repeat(4,1fr)}
+#pairs button{font-size:13px;padding:4px 1px}
+section:has([data-id]){gap:6px}
+section:has([data-id]) label{display:none}
+section{padding-top:6px}button{padding:4px 0}
+h1{font-size:20px}header p{font-size:11px}
+.settings button{margin:0}
+}
 </style>
 <main>
 <figure><canvas aria-label="特莉波卡的 Live2D 模型"></canvas></figure>
 <aside>
-<header><small>TLIPOCA　✦　03</small><h1>特莉波卡</h1><p>轻点画面，她会向你眨眼。</p></header>
+<header><small>TLIPOCA　✦　04</small><h1>特莉波卡</h1><p>轻点画面眨眼。选中「保持」让动作停留。</p></header>
 <section><label id="outfit">衣装</label><div role="group" aria-labelledby="outfit" data-id="ParamOutfit"><button disabled value="0">女仆装</button><button disabled value="1">死神装</button></div></section>
 <section><label id="eyes">眼型</label><div role="group" aria-labelledby="eyes" data-id="ParamEyeMode"><button disabled value="0">双眼</button><button disabled value="1">三眼</button></div></section>
 <section><label id="zoom">视图</label><div role="group" aria-labelledby="zoom" data-id="zoom"><button disabled value="0">半身</button><button disabled value="1">面部</button></div></section>
@@ -63,7 +94,11 @@ h1{font-size:28px;margin:2px 0}
 <button disabled data-act="Listen">歪头听</button>
 <button disabled data-act="Look">四处看</button><button disabled data-act="Wink">眨单眼</button>
 </div></section>
-<section class="settings"><label><input disabled type="checkbox" id="auto">自主动作</label><label><input disabled type="checkbox" id="follow">跟随</label><button disabled id="pause">暂停</button></section>
+<section id="duo">
+<div class="row"><label id="pairTitle">她和小幽灵</label><label class="hold"><input disabled type="checkbox" id="hold">保持</label></div>
+<div class="acts" id="pairs" role="group" aria-labelledby="pairTitle"></div>
+</section>
+<section class="settings"><label><input disabled type="checkbox" id="auto">自主动作</label><label><input disabled type="checkbox" id="follow">跟随</label><button disabled id="reset">收起动作</button><button disabled id="pause">暂停</button></section>
 <p id="status" role="status">正在读取模型…</p>
 </aside>
 </main>

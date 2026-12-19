@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {createServer}=require('../production/preview/serve.cjs');
 const {build,output}=require('../production/preview/build-offline.cjs');
-const dest=path.resolve(__dirname,'../reports/runtime-v03');
+const dest=path.resolve(__dirname,'../reports/runtime-v04');
 async function ready(page){
   await page.waitForFunction(()=>window.tlipoca?.player.state.time>.08,null,{timeout:12000});
   const startup=await page.evaluate(()=>{
@@ -43,7 +43,9 @@ async function check(){
     for(const [key,value] of Object.entries(geometry.peakPercent))
       assert(value<(key.startsWith('chin')?4:1),key+' '+value+'%');
     assert(geometry.rise.collar>14&&Math.abs(geometry.rise.hem)<3);
-    assert.deepEqual(await page.locator('[data-act]').evaluateAll(nodes=>nodes.map(n=>n.dataset.act)),['Listen','Look','Wink']);
+    const castNames=await page.evaluate(()=>Object.keys(tlipoca.reactions));
+    assert.equal(castNames.length,20);
+    assert.deepEqual(await page.locator('[data-act]').evaluateAll(nodes=>nodes.map(n=>n.dataset.act)),['Listen','Look','Wink',...castNames]);
     const eyeCheck=await page.evaluate(()=>{
       const {model,player,draw}=tlipoca;
       const select=(id,value)=>document.querySelector('[data-id="'+id+'"] button[value="'+value+'"]').click();
@@ -102,6 +104,54 @@ async function check(){
       player.sample(0);choose(0);select('zoom',0);select('ParamOutfit',0);
       return stats;
     });
+    const duet=await page.evaluate(()=>{
+      const {player,model,reactions,snapshot}=tlipoca;
+      const select=(id,value)=>document.querySelector('[data-id="'+id+'"] button[value="'+value+'"]').click();
+      const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl');
+      const result={combinations:0,actions:[],maxLayers:0};
+      for(const name of Object.keys(reactions)){
+        player.sample(1.2,name,2.3);
+        const current=JSON.stringify(player.state),params=snapshot().params;
+        if(tlipoca.layers.length!==1||tlipoca.layers[0].name!==name||tlipoca.layers[0].amount<.99)
+          throw Error('Missing cue '+name);
+        for(const [outfit,eye] of [[0,0],[0,1],[1,1],[1,0]]){
+          select('ParamOutfit',outfit);select('ParamEyeMode',eye);
+          const after=snapshot().params;
+          if(tlipoca.eyePhase!==eye||after.ParamOutfit!==outfit||JSON.stringify(player.state)!==current)
+            throw Error('Switch interrupted '+name);
+          for(const [k,v] of Object.entries(params)){
+            if(k!=='ParamOutfit'&&k!=='ParamEyeMode'&&after[k]!==v)throw Error('Changed '+k);
+          }
+          if(gl.getError()!==gl.NO_ERROR||model!==tlipoca.model)throw Error('Render '+name);
+          result.combinations++;
+        }
+        result.actions.push(name);
+      }
+      select('ParamOutfit',0);player.sample(0);
+      const click=id=>document.getElementById(id).click();
+      let now=0;
+      const step=n=>{for(let i=0;i<n;i++)player.tick(now+=50)};
+      click('hold');
+      document.querySelector('[data-act="Sulky"]').click();step(59);
+      if(!player.state.held)throw Error('Did not hold');
+      const at=player.state.elapsed,before=snapshot().params;
+      select('ParamEyeMode',1);select('ParamOutfit',1);step(13);
+      if(tlipoca.eyePhase!==1||at!==player.state.elapsed||before.ParamBreath===snapshot().params.ParamBreath)
+        throw Error('Held expression froze breathing or eye mode');
+      click('reset');step(15);
+      if(tlipoca.layers.length||player.state.action||snapshot().params.ParamCheek!==0)throw Error('Stale layer');
+      click('hold');
+      for(const id of ['Reap','Spin','Grab','Shy','Read','Wink']){
+        player.play(id);step(6);
+        result.maxLayers=Math.max(result.maxLayers,tlipoca.layers.length);
+        if(player.state.action!==id||gl.getError()!==gl.NO_ERROR)throw Error('Cannot interrupt '+id);
+      }
+      step(70);
+      if(tlipoca.layers.length||player.state.action)throw Error('Stale action');
+      player.sample(0);select('ParamEyeMode',0);select('ParamOutfit',0);
+      return result;
+    });
+    assert.equal(duet.combinations,80);
     const results=[];
     for(const sample of [[0],[1.74],[2.16],[2.24],[9.83],[2.38],[8,'Listen',1.4],
       [15,'Look',1.3],[16,'Look',3.6],[19,'Wink',1.1],[32]]){
@@ -195,11 +245,11 @@ async function check(){
       const refs=(await (await fetch('Tlipoca.model3.json')).json()).FileReferences;
       const clips={};
       for(const [key,[ref]] of Object.entries(refs.Motions))clips[key]=await (await fetch(ref.File)).json();
-      if(Object.keys(clips).sort().join()!=='Idle,Listen,Look,Wink')throw Error('Unexpected motion list');
+      if(Object.keys(clips).join()!==['Idle','Listen','Look','Wink',...Object.keys(tlipoca.reactions)].join())throw Error('Unexpected motion list');
       const idle=compileClip(clips.Idle);
       const model=Live2DCubismCore.Model.fromMoc(tlipoca.moc);
       const p=model.parameters,get=id=>p.values[p.ids.indexOf(id)];
-      const player=createPlayer(model,clips,()=>model.update());
+      const player=createPlayer(model,clips,()=>model.update(),tlipoca.reactions);
       player.stop();
       const canvas=document.querySelector('canvas'),rect=canvas.getBoundingClientRect();
       const move=x=>canvas.dispatchEvent(new PointerEvent('pointermove',{
@@ -253,11 +303,14 @@ async function check(){
         await local.getByText('歪头听',{exact:true}).click();
         const {params,action}=await local.evaluate(()=>({params:tlipoca.snapshot().params,action:tlipoca.player.state.action}));
         assert.equal(params.ParamOutfit,1);assert.equal(params.ParamEyeMode,1);assert.equal(action,'Listen');
+        await local.getByText('抱紧',{exact:true}).click();
+        await local.evaluate(()=>{for(let i=1;i<=28;i++)tlipoca.player.tick(400+i*50)});
+        assert.equal(await local.evaluate(()=>tlipoca.layers[0]?.name),'Cuddle');
         await local.close();
       }
     }finally{await offline.close()}
     assert.deepEqual(errors,[]);
-    const result={meshCount:initial.meshes.length,vertexCount:initial.meshes.reduce((n,m)=>n+m.vertices.length/2,0),geometry,timing,eyeCheck,autoplay,results,errors};
+    const result={meshCount:initial.meshes.length,vertexCount:initial.meshes.reduce((n,m)=>n+m.vertices.length/2,0),geometry,timing,eyeCheck,duet,autoplay,results,errors};
     fs.writeFileSync(path.join(dest,'verification.json'),JSON.stringify(result,null,2));
     console.log('PASS',result.meshCount,'meshes',result.vertexCount,'vertices',results.length*5,'states',geometry,timing);
   }finally{if(browser)await browser.close();server.close()}

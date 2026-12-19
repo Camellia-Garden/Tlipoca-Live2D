@@ -1,15 +1,17 @@
 # Tlipoca Live2D
 
-《犹格索托斯的庭院》特莉波卡的非官方 Live2D 半身模型。默认女仆装、双眼。可以在呼吸、眨眼和动作中独立切换死神装或三眼。
+《犹格索托斯的庭院》特莉波卡的非官方 Live2D 半身模型。女仆装与死神装、双眼与三眼可独立切换。网页预览包含循环待机、3 个基础动作和 20 组小幽灵联动。
 
-[观看 21 秒实机演示](production/preview/Tlipoca-v03.mp4) · [Cubism 5.3 工程](production/model/Tlipoca_v02.cmo3) · [分层 PSD](production/psd/Tlipoca_v02.psd) · [模型与动作](production/model/export)
+[20 组互动图鉴](production/preview/Reactions.jpg) · [65 秒双画面演示](production/preview/Tlipoca-v04.mp4) · [眼型切换特写](production/preview/Tlipoca-v03.mp4)
 
-![特莉波卡的衣装、眼型和动作预览](production/preview/Tlipoca.png)
+![特莉波卡抱着小幽灵](production/preview/Tlipoca.png)
 
-**离线预览**　安装 Node.js，将 `live2dcubismcore.min.js` 放入 `production/preview/vendor/`，在 Windows 上双击 [Start-Preview.cmd](production/preview/Start-Preview.cmd)。也可运行 `node production/preview/build-offline.cjs`，打开根目录生成的 `Tlipoca.html`。
+**离线预览**　安装 Node.js，将 `live2dcubismcore.min.js` 放入 `production/preview/vendor/`，在 Windows 上双击 [Start-Preview.cmd](production/preview/Start-Preview.cmd)。也可运行 `node production/preview/build-offline.cjs`，再用浏览器打开根目录的 `Tlipoca.html`。
 
-**互动**　点击画面眨单眼，或选择歪头听、四处看。关闭“自主动作”和“跟随”即可只看循环待机。切到三眼时，下眼睑会逐渐睁开，切回双眼时收拢。眼型过渡、三眼高光、视线跟随和半闭眼细节由网页绘制。
+**互动**　点击画面眨单眼。勾选「保持」再选择「她和小幽灵」中的动作，可以保留神态并继续呼吸。「收起动作」回到待机。关闭「自主动作」和「跟随」即可只看待机。
 
-**Cubism**　保留整个 [export 目录](production/model/export)，在 Viewer 中打开 `Tlipoca.model3.json`。播放 `Idle` 查看待机。`ParamOutfit` 的 0 和 1 对应女仆装和死神装，`ParamEyeMode` 的 0 和 1 对应双眼和三眼。切换时直接使用端点值。
+**工程**　[基础模型](production/model/Tlipoca_v02.cmo3) · [人物 PSD](production/psd/Tlipoca_v02.psd) · [互动补层 PSD](production/psd/Tlipoca_Reactions.psd) · [动作与运行模型](production/model/export) · [网页互动素材](production/model/ensemble)
+
+独立 Cubism Viewer 可打开 `export/Tlipoca.model3.json` 查看基础绑定与动作曲线。手势、道具、小幽灵表情和部分面部细节由网页播放器合成。衣装及眼型参数 `ParamOutfit` 和 `ParamEyeMode` 均使用 0 或 1 切换。
 
 角色与原画来自骨钉工作室的[《犹格索托斯的庭院》](https://store.steampowered.com/app/2194530/)。仓库不含原始参考图和 Cubism Core。

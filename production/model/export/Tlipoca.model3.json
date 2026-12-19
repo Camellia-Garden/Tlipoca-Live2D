@@ -34,6 +34,146 @@
           "FadeInTime": 0.18,
           "FadeOutTime": 0.32
         }
+      ],
+      "Shy": [
+        {
+          "File": "motions/Shy.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Happy": [
+        {
+          "File": "motions/Happy.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Vow": [
+        {
+          "File": "motions/Vow.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Grab": [
+        {
+          "File": "motions/Grab.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Pinch": [
+        {
+          "File": "motions/Pinch.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Dismay": [
+        {
+          "File": "motions/Dismay.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Cuddle": [
+        {
+          "File": "motions/Cuddle.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Spin": [
+        {
+          "File": "motions/Spin.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Sulky": [
+        {
+          "File": "motions/Sulky.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Amazed": [
+        {
+          "File": "motions/Amazed.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Reap": [
+        {
+          "File": "motions/Reap.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Butterfly": [
+        {
+          "File": "motions/Butterfly.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Nervous": [
+        {
+          "File": "motions/Nervous.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Victory": [
+        {
+          "File": "motions/Victory.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Sleep": [
+        {
+          "File": "motions/Sleep.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Dream": [
+        {
+          "File": "motions/Dream.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Moved": [
+        {
+          "File": "motions/Moved.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Read": [
+        {
+          "File": "motions/Read.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Fluster": [
+        {
+          "File": "motions/Fluster.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
+      ],
+      "Reach": [
+        {
+          "File": "motions/Reach.motion3.json",
+          "FadeInTime": 0.18,
+          "FadeOutTime": 0.32
+        }
       ]
     }
   },

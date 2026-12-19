@@ -1,4 +1,5 @@
 // Minimal viewer for this model's ordinary, unmasked ArtMeshes.
+import {createCast} from './ensemble.js';
 import {createPlayer} from './animation.js';
 const canvas=document.querySelector('canvas'),status=document.querySelector('#status');
 // These coordinates locate the eyes in the neutral PSD, before Cubism deformers act.
@@ -18,7 +19,7 @@ uniform sampler2D atlas;
 uniform float opacity,part;
 uniform vec2 gaze;
 uniform mat2 delta;
-uniform float phase;
+uniform float phase,joy,temper,brows,wink;
 uniform mat3 normalMap,splitMap;
 vec2 track(vec2 xy,vec2 center,bool stacked){
   vec2 q=xy-center;
@@ -101,7 +102,17 @@ void main(){
   }
   vec2 coord=st;
   float alpha=opacity;
-  if(part>0.){
+  if(part>8.5){
+    // Respond a beat later than her wink, keeping the companion's bow still.
+    vec2 q=art-vec2(1160.,737.);
+    float falloff=(1.-smoothstep(15.,30.,abs(q.x)))*(1.-smoothstep(18.,46.,abs(q.y)));
+    coord+=delta*vec2(0.,clamp(5.*q.y,-23.,23.)*falloff*wink);
+  }else if(part>6.5){
+    float side=part<7.5?1.:-1.;
+    vec2 q=art-(part<7.5?vec2(584.,379.):vec2(770.,392.));
+    float weight=1.-smoothstep(4.,13.,abs(q.y));
+    coord+=delta*vec2(0.,weight*(brows*4.+side*q.x*brows*.10));
+  }else if(part>0.){
     bool lid=part>3.5;
     float kind=lid?part-3.:part;
     bool fixedEye=kind>1.5&&kind<2.5;
@@ -117,7 +128,7 @@ void main(){
          (fixedEye?441.+x*7.:427.-x*1.)+x*x*18.;
       float closeY=stack?(upper?453.:504.)-x*x*9.:
          (fixedEye?485.+x*2.:480.+x*2.)-x*x*10.;
-      float line=mix(top,closeY,opacity);
+      float line=mix(top,closeY,opacity)+temper*x*(fixedEye?-7.:7.)*sin(opacity*3.141593);
       float sweep=smoothstep(.0,.16,opacity);
       float atRest=smoothstep(.70,.83,opacity);
       float area=1.-smoothstep(33.,49.,abs(q.x));
@@ -133,6 +144,13 @@ void main(){
       float sides=mix(max(limit,underneath),1.,border);
       alpha=sweep*mix(sides,1.,atRest);
     }
+    if(lid&&joy>0.){
+      float arc=1.-smoothstep(0.,stack?44.:50.,abs(q.x));
+      float y=stack?(upper?453.:504.):(fixedEye?485.:480.);
+      float h=stack?11.:23.;
+      float region=1.-smoothstep(h,h+9.,abs(art.y-y+h*.5));
+      coord+=delta*vec2(0.,joy*arc*region*min(h,max(0.,y+13.-art.y)*.89)*smoothstep(.68,1.,opacity));
+    }
   }
   vec4 c=texture2D(atlas,coord);
   gl_FragColor=vec4(c.rgb*c.a,c.a)*alpha;
@@ -146,6 +164,13 @@ async function start(){
     return r;
   };
   const files=window.tlipocaFiles || (await (await fetchOK('Tlipoca.model3.json')).json()).FileReferences;
+  const regions=files.cast||await (await fetchOK('cast.json')).json();
+  const reactions=files.reactions||await (await fetchOK('reactions.json')).json();
+  for(const [id,spec] of Object.entries(reactions)){
+    const button=document.createElement('button');
+    button.disabled=true;button.dataset.act=id;button.textContent=spec.label;
+    document.querySelector('#pairs').append(button);
+  }
   const clips=Object.fromEntries(await Promise.all(Object.entries(files.Motions).map(async ([key,[item]])=>
     [key,await (await fetchOK(item.File)).json()])));
   const moc=core.Moc.fromArrayBuffer(await (await fetchOK(files.Moc)).arrayBuffer());
@@ -170,7 +195,7 @@ async function start(){
   const pos=gl.getAttribLocation(program,'pos'),uv=gl.getAttribLocation(program,'uv'),rest=gl.getAttribLocation(program,'rest');
   const part=u('part'),gaze=u('gaze'),delta=u('delta');
   for(const loc of [pos,uv,rest])gl.enableVertexAttribArray(loc);
-  const textures=await Promise.all(files.Textures.map(async file=>{
+  const textures=await Promise.all([...files.Textures,files.sheet||"cast.png"].map(async file=>{
     const im=new Image();im.src=file;await im.decode();
     const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
@@ -184,7 +209,7 @@ async function start(){
   }
   model.update();
   const ci=model.canvasinfo,units=ci.PixelsPerUnit;
-  const kinds={Eye_Normal:1,Eye_Fixed:2,Eye_Split:3,Lid_Right:4,Lid_Left:5,Lid_Twin:6};
+  const kinds={Eye_Normal:1,Eye_Fixed:2,Eye_Split:3,Lid_Right:4,Lid_Left:5,Lid_Twin:6,Brow_A:7,Brow_B:8,Ghost:9};
   // Compute the UV mapping from each mesh, so rotating a texture in the atlas is safe.
   function atlasTransform(a,t){
     for(let j=4;j<a.length;j+=2){
@@ -212,23 +237,42 @@ async function start(){
       index:buffer(d.indices[i],gl.ELEMENT_ARRAY_BUFFER)};
   });
   const gazeX=p.ids.indexOf('ParamEyeBallX'),gazeY=p.ids.indexOf('ParamEyeBallY');
-  let zoom=0;
-  function draw(dt=0){
+  const quad=new Float32Array(16),batch=buffer(quad);
+  const cast=createCast(model,regions,reactions,(rect,x,y,w,h,angle,ax,ay,a)=>{
+    const c=Math.cos(angle),s=Math.sin(angle),[tx,ty,tw,th]=rect;
+    for(let k=0;k<4;k++){
+      const i=k%2,j=k>>1,dx=(i-ax)*w,dy=(j-ay)*h;
+      quad[k*4]=(x+c*dx-s*dy-ci.CanvasOriginX)/units;
+      quad[k*4+1]=(ci.CanvasOriginY-y-s*dx-c*dy)/units;
+      quad[k*4+2]=(tx+i*tw)/4096;quad[k*4+3]=1-(ty+j*th)/4096;
+    }
+    gl.uniform1f(opacity,a);gl.bufferSubData(gl.ARRAY_BUFFER,0,quad);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  });
+  const wink=u('wink'),joy=u('joy'),temper=u('temper'),brows=u('brows');
+  let zoom=0,cue={layers:[],time:0};
+  function draw(dt=0,nextCue){
+    if(nextCue)cue=nextCue;
     // Wait for an existing blink to open. Reversing direction preserves the current frame.
     const target=p.values[mode];
-    if(eyePhase!==target&&(p.values[rightOpen]>.94||(eyePhase>0&&eyePhase<1))){
+    if(eyePhase!==target&&(p.values[rightOpen]>.94||cue.layers.length||(eyePhase>0&&eyePhase<1))){
       const step=dt/.36;
       eyePhase+=Math.max(-step,Math.min(step,target-eyePhase));
     }
     gl.uniform1f(phase,eyePhase);
     model.update();
+    const scene=cast.prepare(cue);
+    gl.uniform1f(wink,scene.blink*(1-p.values[rightOpen]));
+    gl.uniform1f(joy,Math.max(0,...cue.layers.map(l=>['Happy','Moved'].includes(l.name)?l.amount:0)));
+    gl.uniform1f(temper,Math.max(0,...cue.layers.map(l=>l.name==='Sulky'?l.amount:0)));
+    gl.uniform1f(brows,p.values[p.ids.indexOf('ParamBrowLY')]);
     const ratio=Math.min(2.5,Math.max(1.6,devicePixelRatio),1800/Math.max(canvas.clientWidth,canvas.clientHeight)),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
     if(!w||!h)return;
     if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h}
     gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT);
-    const s=zoom?Math.min(w/850,h/860):Math.min(w/(ci.CanvasWidth+50),h/(ci.CanvasHeight+72));
+    const s=zoom?Math.min(w/850,h/860):Math.min(w/(ci.CanvasWidth+50+scene.wide*772),h/(ci.CanvasHeight+72+scene.wide*362));
     gl.uniform2f(scale,2*s*units/w,2*s*units/h);
-    gl.uniform2f(center,zoom?(666-ci.CanvasOriginX)/units:0,zoom?(ci.CanvasOriginY-403)/units:(h/s-ci.CanvasHeight+36)/(2*units));
+    gl.uniform2f(center,zoom?(666-ci.CanvasOriginX)/units:scene.wide*112/units,zoom?(ci.CanvasOriginY-403)/units:(h/s-ci.CanvasHeight+36)/(2*units));
     gl.uniform2f(gaze,p.values[gazeX],p.values[gazeY]);
     const order=model.getRenderOrders();
     for(const i of d.ids.map((_,i)=>i).sort((a,b)=>order[a]-order[b])){
@@ -237,17 +281,30 @@ async function start(){
         const active=eyePhase<.5?singleLid:twinLid;
         alpha=i===active?d.opacities[singleLid]+d.opacities[twinLid]:0;
       }
+      let vertices=d.vertexPositions[i];
+      if(d.ids[i]==='Ghost'){
+        alpha*=scene.ghost;
+        if(scene.dx||scene.dy)vertices=vertices.map((v,k)=>v+(k%2?-scene.dy:scene.dx)/units);
+      }
       if(alpha<=0)continue;
       const b=meshes[i];
       gl.uniform1f(part,b.kind);
       if(b.delta)gl.uniformMatrix2fv(delta,false,b.delta);
       gl.bindBuffer(gl.ARRAY_BUFFER,b.rest);gl.vertexAttribPointer(rest,2,gl.FLOAT,false,0,0);
-      gl.bindBuffer(gl.ARRAY_BUFFER,b.pos);gl.bufferSubData(gl.ARRAY_BUFFER,0,d.vertexPositions[i]);
+      gl.bindBuffer(gl.ARRAY_BUFFER,b.pos);gl.bufferSubData(gl.ARRAY_BUFFER,0,vertices);
       gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
       gl.bindBuffer(gl.ARRAY_BUFFER,b.uv);gl.vertexAttribPointer(uv,2,gl.FLOAT,false,0,0);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b.index);
       gl.bindTexture(gl.TEXTURE_2D,textures[d.textureIndices[i]]);
       gl.uniform1f(opacity,alpha);gl.drawElements(gl.TRIANGLES,d.indices[i].length,gl.UNSIGNED_SHORT,0);
+    }
+    if(scene.layers.length){
+      gl.uniform1f(part,0);gl.bindTexture(gl.TEXTURE_2D,textures.at(-1));
+      gl.bindBuffer(gl.ARRAY_BUFFER,batch);
+      gl.vertexAttribPointer(pos,2,gl.FLOAT,false,16,0);
+      gl.vertexAttribPointer(rest,2,gl.FLOAT,false,16,0);
+      gl.vertexAttribPointer(uv,2,gl.FLOAT,false,16,8);
+      cast.render();
     }
   }
   for(const group of document.querySelectorAll('[data-id]')){
@@ -265,9 +322,9 @@ async function start(){
       };
     }
   }
-  const player=createPlayer(model,clips,draw);
+  const player=createPlayer(model,clips,draw,reactions);
   new ResizeObserver(()=>draw()).observe(canvas);
-  window.tlipoca={model,moc,player,draw,get eyePhase(){return eyePhase},snapshot:()=>({
+  window.tlipoca={model,moc,player,draw,reactions,get layers(){return cue.layers},get eyePhase(){return eyePhase},snapshot:()=>({
     params:Object.fromEntries(p.ids.map((id,i)=>[id,p.values[i]])),
     meshes:d.ids.map((id,i)=>({id,opacity:d.opacities[i],vertices:Array.from(d.vertexPositions[i])}))
   })};

@@ -18,12 +18,15 @@ function build(){
   const files={Moc:asset(refs.Moc,'application/octet-stream'),Textures:refs.Textures.map(name=>asset(name,'image/png'))};
   files.Motions=Object.fromEntries(Object.entries(refs.Motions).map(([name,[clip]])=>
     [name,[{File:asset(clip.File,'application/json')}]]));
+  for(const key of ['cast','reactions'])files[key]=JSON.parse(text(path.join(model,'../ensemble',key+'.json')));
+  files.sheet='data:image/png;base64,'+fs.readFileSync(path.join(model,'../ensemble/cast.png')).toString('base64');
   const html=text(path.join(dir,'index.html'));
   const loader=/<!-- preview-loader -->[\s\S]*?<!-- \/preview-loader -->/;
   if(!loader.test(html))throw Error('预览模板缺少加载入口');
   const bundle='<script>'+inline(core)+'\n</script>\n<script type="module">\nwindow.tlipocaFiles='+
     JSON.stringify(files)+';\n'+inline(path.join(dir,'animation.js'))+'\n'+
-    inline(path.join(dir,'viewer.js')).replace("import {createPlayer} from './animation.js';",'')+'\n</script>';
+    inline(path.join(dir,'ensemble.js'))+'\n'+
+    inline(path.join(dir,'viewer.js')).replace("import {createCast} from './ensemble.js';",'').replace("import {createPlayer} from './animation.js';",'')+'\n</script>';
   fs.writeFileSync(output,html.replace(loader,()=>bundle));
   fs.mkdirSync(path.join(dir,'vendor'),{recursive:true});
   fs.writeFileSync(path.join(dir,'vendor/offline-ready.js'),"location.replace('../../Tlipoca.html');\n");

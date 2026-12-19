@@ -1,0 +1,51 @@
+// Render a reference sheet and the README screenshot from the same offline player.
+const {chromium}=require('playwright');
+const {pathToFileURL}=require('node:url');
+const path=require('node:path'),fs=require('node:fs');
+const {build,output}=require('../production/preview/build-offline.cjs');
+const dir=path.resolve(__dirname,'../production/preview');
+async function gallery(){
+  build();
+  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
+  try{
+    const page=await browser.newPage({viewport:{width:1100,height:855},deviceScaleFactor:2,offline:true});
+    await page.goto(pathToFileURL(output).href);
+    await page.waitForFunction(()=>window.tlipoca);
+    await page.evaluate(()=>{
+      const {player}=tlipoca;
+      player.stop();player.sample(1.75,'Cuddle',2.4);player.pause(false);
+    });
+    await page.screenshot({path:path.join(dir,'Tlipoca.png'),scale:'css'});
+    const image=await page.evaluate(()=>{
+      const {player,reactions}=tlipoca;
+      const rows=[
+        ['Cuddle','Spin','Sulky','Dream','Happy'],
+        ['Grab','Pinch','Dismay','Nervous','Fluster'],
+        ['Shy','Moved','Butterfly','Amazed','Victory'],
+        ['Vow','Reach','Reap','Read','Sleep']
+      ];
+      const canvas=document.querySelector('canvas');
+      canvas.style.cssText='width:380px;height:506px';
+      const sheet=document.createElement('canvas'),g=sheet.getContext('2d');
+      sheet.width=1700;sheet.height=2000;g.fillStyle='#211f27';g.fillRect(0,0,1700,2000);
+      player.sample(0);
+      const set=(id,v)=>document.querySelector('[data-id="'+id+'"] button[value="'+v+'"]').click();
+      for(const [row,ids] of rows.entries())for(const [i,id] of ids.entries()){
+        const x=i*340,y=row*500;
+        set('ParamOutfit',+['Reap','Pinch','Sulky','Victory','Nervous','Moved','Sleep','Reach'].includes(id));
+        set('ParamEyeMode',+['Reap','Grab','Sulky','Amazed','Dismay','Vow','Fluster'].includes(id));
+        player.sample(1.8,id,2.24);
+        const bg=g.createRadialGradient(x+170,y+185,1,x+170,y+220,325);
+        bg.addColorStop(0,'#afa8b2');bg.addColorStop(1,'#746f81');
+        g.fillStyle=bg;g.fillRect(x+1,y,338,450);
+        g.drawImage(canvas,x+1,y,338,450);
+        g.fillStyle='#fae9e7';g.font='500 23px Microsoft YaHei';g.textAlign='center';
+        g.fillText(reactions[id].label,x+170,y+482);
+      }
+      if(new Set(rows.flat()).size!==Object.keys(reactions).length)throw Error('Incomplete gallery');
+      return sheet.toDataURL('image/jpeg',.95).split(',')[1];
+    });
+    fs.writeFileSync(path.join(dir,'Reactions.jpg'),Buffer.from(image,'base64'));
+  }finally{await browser.close()}
+}
+gallery().catch(e=>{console.error(e);process.exitCode=1});
