@@ -18,7 +18,87 @@ uniform sampler2D atlas;
 uniform float opacity,part;
 uniform vec2 gaze;
 uniform mat2 delta;
+uniform float phase;
+uniform mat3 normalMap,splitMap;
+vec2 track(vec2 xy,vec2 center,bool stacked){
+  vec2 q=xy-center;
+  float field=1.-smoothstep(23.,43.,abs(q.x));
+  field*=stacked?smoothstep(-13.,-4.,q.y)*(1.-smoothstep(10.,19.,q.y)):
+    smoothstep(-30.,-15.,q.y)*(1.-smoothstep(15.,30.,q.y));
+  return xy-gaze*(stacked?vec2(5.5,-1.9):vec2(7.,-3.8))*field;
+}
+float band(float y,float a,float b,float c,float d){
+  return mix(c,d,clamp((y-a)/(b-a),0.,1.));
+}
+// Keep the upper lash anchored. Lift the original iris as a second lash opens beneath it.
+// Coordinates refer to source pixels in the neutral PSD, independent of the atlas packing.
+vec4 changingEye(){
+  if(phase<=0.){
+    vec2 rest=track(art,vec2(581.,461.),false);
+    return texture2D(atlas,(normalMap*vec3(rest,1.)).xy);
+  }
+  float lift=smoothstep(0.,.80,phase);
+  float openEye=smoothstep(.13,.94,phase);
+  float x=art.x,y=art.y;
+  float area=smoothstep(527.,540.,x)*(1.-smoothstep(607.,630.,x));
+  float rim=mix(493.,467.,lift);
+  float start=mix(494.,473.,lift);
+  float end=mix(498.,529.,openEye);
+  float lash=mix(438.,432.,lift);
+  float a=y,b=y;
+  if(y>=419.&&y<lash){
+    a=band(y,419.,lash,419.,438.);
+    b=band(y,419.,lash,419.,432.);
+  }else if(y>=lash&&y<rim){
+    a=band(y,lash,rim,438.,493.);
+    b=band(y,lash,rim,432.,467.);
+  }else if(y>=rim&&y<start){
+    a=band(y,rim,start,493.,494.);
+    b=band(y,rim,start,467.,473.);
+  }else if(y>=start&&y<end){
+    a=band(y,start,end,494.,498.);
+    b=band(y,start,end,473.,529.);
+  }else if(y>=end&&y<540.){
+    a=band(y,end,540.,498.,540.);
+    b=529.+(y-end)/(1.+(y-end)*(1./11.-1./(540.-end)));
+  }
+  float wing=(1.-smoothstep(533.,552.,x))*smoothstep(421.,443.,y)*(1.-smoothstep(457.,474.,y));
+  float expand=smoothstep(537.,553.,x)*(1.-smoothstep(604.,623.,x))
+    *smoothstep(424.,lash,y)*(1.-smoothstep(rim-6.,rim+1.,y));
+  float dx=(3.8-(x-578.)*.23)*expand;
+  vec2 single=track(vec2(x+(dx-2.*wing)*lift,mix(y,a,area)+5.*lift*wing*(1.-area)),vec2(581.,461.),false);
+  float edge=smoothstep(447.,494.,y)*(1.-smoothstep(543.,575.,x));
+  vec2 twin=vec2(x-(dx-2.*wing)*(1.-lift)+.27*edge*(b-y)*area,mix(y,b,area)-5.*(1.-lift)*wing*(1.-area));
+  bool upper=twin.y<471.;
+  twin=track(twin,upper?vec2(581.,445.):vec2(577.,490.),true);
+  vec4 c=texture2D(atlas,(splitMap*vec3(twin,1.)).xy);
+  // Two warm catchlights move with the iris. The top one peaks briefly as the slit opens.
+  vec2 q=twin-(upper?vec2(585.,438.):vec2(581.,489.));
+  float peak=smoothstep(.28,.68,phase)*(1.-smoothstep(.68,1.,phase));
+  float shine=upper?1.:.68*openEye;
+  float halo=exp(-dot(q,q)/(upper?75.:25.));
+  vec2 s=q/(upper?vec2(4.2,3.1):vec2(2.9,2.1));
+  float spot=1.-smoothstep(.57,1.18,length(s));
+  float fleck=1.-smoothstep(.7,1.7,length(q-vec2(upper?-6.:4.,1.2)));
+  c.rgb+=vec3(.36,.085,.048)*halo*shine*(.55+peak);
+  c.rgb=mix(c.rgb,vec3(1.,.964,.91),clamp((spot+.68*fleck)*shine*(.92+peak*.24),0.,1.));
+  if(phase>=1.)return c;
+  vec4 orig=texture2D(atlas,(normalMap*vec3(single,1.)).xy);
+  float lower=smoothstep(rim-1.,start+1.,y);
+  vec4 base=texture2D(atlas,(normalMap*vec3(art,1.)).xy);
+  // The atlas has transparent padding around each cutout. Preserve the fixed silhouette.
+  vec3 corner=texture2D(atlas,(splitMap*vec3(art,1.)).xy).rgb;
+  c.rgb=mix(mix(corner,base.rgb,smoothstep(458.,478.,y)),c.rgb,smoothstep(.55,.95,c.a));
+  orig.rgb=mix(base.rgb,orig.rgb,smoothstep(.55,.95,orig.a));
+  float blend=mix(smoothstep(.22,.36,phase),smoothstep(.075,.30,phase),lower);
+  return vec4(mix(orig.rgb,c.rgb,blend),base.a);
+}
 void main(){
+  if(part==1.||part==3.){
+    vec4 eye=changingEye();
+    gl_FragColor=vec4(eye.rgb*eye.a,eye.a);
+    return;
+  }
   vec2 coord=st;
   float alpha=opacity;
   if(part>0.){
@@ -30,11 +110,7 @@ void main(){
     vec2 iris=fixedEye?vec2(753.,470.):stack?(upper?vec2(581.,445.):vec2(577.,490.)):vec2(581.,461.);
     vec2 q=art-iris;
     if(!lid){
-      // Carry highlights with the iris. Keep the outer liner and hair stationary.
-      float field=1.-smoothstep(23.,43.,abs(q.x));
-      field*=stack?smoothstep(-13.,-4.,q.y)*(1.-smoothstep(10.,19.,q.y)):
-        smoothstep(-30.,-15.,q.y)*(1.-smoothstep(15.,30.,q.y));
-      coord-=delta*(gaze*vec2(stack?5.5:7.0,stack?-1.9:-3.8)*field);
+      coord+=delta*(track(art,iris,false)-art);
     }else if(opacity<.999){
       float x=clamp(q.x/(stack?43.:48.),-1.,1.);
       float top=stack?(upper?428.:480.)+x*x*9.:
@@ -119,15 +195,32 @@ async function start(){
     }
     throw Error('眼部纹理坐标无效');
   }
+  const phase=u('phase'),mode=p.ids.indexOf('ParamEyeMode');
+  const rightOpen=p.ids.indexOf('ParamEyeROpen');
+  const singleLid=d.ids.indexOf('Lid_Right'),twinLid=d.ids.indexOf('Lid_Twin');
+  let eyePhase=p.values[mode];
   const meshes=d.ids.map((id,i)=>{
     const art=d.vertexPositions[i].map((value,k)=>k%2?ci.CanvasOriginY-value*units:ci.CanvasOriginX+value*units);
+    const delta=kinds[id]?atlasTransform(art,d.vertexUvs[i]):null;
+    if(id==='Eye_Normal'||id==='Eye_Split'){
+      const [a,b,c,e]=delta,t=d.vertexUvs[i];
+      const tx=t[0]-a*art[0]-c*art[1],ty=1-t[1]-b*art[0]-e*art[1];
+      gl.uniformMatrix3fv(u(id==='Eye_Normal'?'normalMap':'splitMap'),false,[a,b,0,c,e,0,tx,ty,1]);
+    }
     return {pos:buffer(d.vertexPositions[i]),uv:buffer(d.vertexUvs[i]),rest:buffer(art),
-      kind:kinds[id]||0,delta:kinds[id]?atlasTransform(art,d.vertexUvs[i]):null,
+      kind:kinds[id]||0,delta,
       index:buffer(d.indices[i],gl.ELEMENT_ARRAY_BUFFER)};
   });
   const gazeX=p.ids.indexOf('ParamEyeBallX'),gazeY=p.ids.indexOf('ParamEyeBallY');
   let zoom=0;
-  function draw(){
+  function draw(dt=0){
+    // Wait for an existing blink to open. Reversing direction preserves the current frame.
+    const target=p.values[mode];
+    if(eyePhase!==target&&(p.values[rightOpen]>.94||(eyePhase>0&&eyePhase<1))){
+      const step=dt/.36;
+      eyePhase+=Math.max(-step,Math.min(step,target-eyePhase));
+    }
+    gl.uniform1f(phase,eyePhase);
     model.update();
     const ratio=Math.min(2.5,Math.max(1.6,devicePixelRatio),1800/Math.max(canvas.clientWidth,canvas.clientHeight)),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
     if(!w||!h)return;
@@ -139,7 +232,12 @@ async function start(){
     gl.uniform2f(gaze,p.values[gazeX],p.values[gazeY]);
     const order=model.getRenderOrders();
     for(const i of d.ids.map((_,i)=>i).sort((a,b)=>order[a]-order[b])){
-      if(d.opacities[i]<=0)continue;
+      let alpha=d.opacities[i];
+      if(i===singleLid||i===twinLid){
+        const active=eyePhase<.5?singleLid:twinLid;
+        alpha=i===active?d.opacities[singleLid]+d.opacities[twinLid]:0;
+      }
+      if(alpha<=0)continue;
       const b=meshes[i];
       gl.uniform1f(part,b.kind);
       if(b.delta)gl.uniformMatrix2fv(delta,false,b.delta);
@@ -149,7 +247,7 @@ async function start(){
       gl.bindBuffer(gl.ARRAY_BUFFER,b.uv);gl.vertexAttribPointer(uv,2,gl.FLOAT,false,0,0);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b.index);
       gl.bindTexture(gl.TEXTURE_2D,textures[d.textureIndices[i]]);
-      gl.uniform1f(opacity,d.opacities[i]);gl.drawElements(gl.TRIANGLES,d.indices[i].length,gl.UNSIGNED_SHORT,0);
+      gl.uniform1f(opacity,alpha);gl.drawElements(gl.TRIANGLES,d.indices[i].length,gl.UNSIGNED_SHORT,0);
     }
   }
   for(const group of document.querySelectorAll('[data-id]')){
@@ -162,17 +260,18 @@ async function start(){
       b.onclick=()=>{
         const value=+b.value;
         if(id==='zoom')zoom=value;else p.values[index]=value;
+        if(id==='ParamEyeMode'&&player.state.paused)eyePhase=value;
         mark(value);draw();
       };
     }
   }
   const player=createPlayer(model,clips,draw);
-  new ResizeObserver(draw).observe(canvas);
-  window.tlipoca={model,moc,player,draw,snapshot:()=>({
+  new ResizeObserver(()=>draw()).observe(canvas);
+  window.tlipoca={model,moc,player,draw,get eyePhase(){return eyePhase},snapshot:()=>({
     params:Object.fromEntries(p.ids.map((id,i)=>[id,p.values[i]])),
     meshes:d.ids.map((id,i)=>({id,opacity:d.opacities[i],vertices:Array.from(d.vertexPositions[i])}))
   })};
-  status.textContent='Cubism Core　·　'+d.count+' 网格　·　5 段动作';
+  status.textContent='Cubism Core　·　'+d.count+' 网格　·　'+Object.keys(clips).length+' 段动作';
   status.classList.add('ready');
 }
 start().catch(e=>{status.textContent=e.message;console.error(e)});

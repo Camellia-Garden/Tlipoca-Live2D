@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {createServer}=require('../production/preview/serve.cjs');
 const {build,output}=require('../production/preview/build-offline.cjs');
-const dest=path.resolve(__dirname,'../reports/runtime-v02');
+const dest=path.resolve(__dirname,'../reports/runtime-v03');
 async function ready(page){
   await page.waitForFunction(()=>window.tlipoca?.player.state.time>.08,null,{timeout:12000});
   const startup=await page.evaluate(()=>{
@@ -43,8 +43,67 @@ async function check(){
     for(const [key,value] of Object.entries(geometry.peakPercent))
       assert(value<(key.startsWith('chin')?4:1),key+' '+value+'%');
     assert(geometry.rise.collar>14&&Math.abs(geometry.rise.hem)<3);
+    assert.deepEqual(await page.locator('[data-act]').evaluateAll(nodes=>nodes.map(n=>n.dataset.act)),['Listen','Look','Wink']);
+    const eyeCheck=await page.evaluate(()=>{
+      const {model,player,draw}=tlipoca;
+      const select=(id,value)=>document.querySelector('[data-id="'+id+'"] button[value="'+value+'"]').click();
+      const choose=value=>select('ParamEyeMode',value);
+      const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl');
+      select('zoom',1);
+      const w=canvas.width,h=canvas.height,scale=Math.min(w/850,h/860);
+      const read=()=>{
+        const pixels=new Uint8Array(w*h*4);
+        gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        return pixels;
+      };
+      const offset=(x,y)=>4*(Math.floor(w/2+(x-666)*scale)+w*Math.floor(h/2+(403-y)*scale));
+      const stats=[];
+      for(const outfit of [0,1]){
+        select('ParamOutfit',outfit);
+        player.sample(0);
+        player.pause(false);
+        const start=read();
+        choose(1);
+        const stages=[];
+        for(let frame=1;frame<=12;frame++){
+          draw(.03);
+          const pixels=read();
+          let changed=0,red=0,drop=0;
+          for(let j=0;j<pixels.length;j+=4){
+            if(pixels[j]===start[j]&&pixels[j+1]===start[j+1]&&pixels[j+2]===start[j+2]&&pixels[j+3]===start[j+3])continue;
+            const x=666+(j/4%w-w/2)/scale,y=403-(Math.floor(j/4/w)-h/2)/scale;
+            if(x<510||x>661||y<392||y>547)throw Error('Outside eye '+x+','+y);
+            drop=Math.max(drop,start[j+3]-pixels[j+3]);
+            if(y>486&&x>550&&x<610&&pixels[j]>pixels[j+1]+70)red++;
+            changed++;
+          }
+          if(drop>1)throw Error('Eye alpha changed by '+drop);
+          stages.push({phase:tlipoca.eyePhase,changed,red,drop});
+        }
+        const end=read();
+        if(end[offset(585,438)+1]<175||end[offset(581,489)+1]<115)throw Error('Missing catchlight');
+        if(stages[3].red>=stages.at(-1).red||stages[3].red<1||stages.at(-1).phase<.999)throw Error('Reveal '+JSON.stringify(stages));
+        choose(0);draw(.15);
+        const middle=tlipoca.eyePhase;
+        choose(1);
+        if(middle!==tlipoca.eyePhase||middle<=0||middle>=1)throw Error('Reverse jump');
+        draw(.05);
+        if(tlipoca.eyePhase<=middle)throw Error('Reverse failed');
+        choose(0);draw(.36);
+        if(!read().every((v,i)=>start[i]===v))throw Error('Eye did not return to baseline');
+        stats.push({outfit,stages});
+      }
+      // A switch requested during the closed part of a wink waits for reopening.
+      player.sample(1,'Wink',1);player.pause(false);choose(1);
+      player.tick(0);player.tick(50);
+      if(tlipoca.eyePhase!==0)throw Error('Wink interrupted');
+      for(let i=2;i<32;i++)player.tick(50*i);
+      if(tlipoca.eyePhase!==1||tlipoca.model!==model||player.state.action!=='Wink')throw Error('Wink recovery');
+      player.sample(0);choose(0);select('zoom',0);select('ParamOutfit',0);
+      return stats;
+    });
     const results=[];
-    for(const sample of [[0],[1.74],[2.16],[2.24],[9.83],[4,'Nod',.8],[8,'Listen',1.4],
+    for(const sample of [[0],[1.74],[2.16],[2.24],[9.83],[2.38],[8,'Listen',1.4],
       [15,'Look',1.3],[16,'Look',3.6],[19,'Wink',1.1],[32]]){
       const states=await page.evaluate(args=>{
         const {player,model,snapshot}=tlipoca;
@@ -74,7 +133,7 @@ async function check(){
       results.push({sample,states});
     }
     assert(results[2].states[0].left>0&&results[2].states[0].left<1);
-    for(const i of [3,4,5])assert(results[i].states[0].left<.001);
+    for(const i of [3,4])assert(results[i].states[0].left<.001);
     assert.equal(results[9].states[0].left,1);assert.equal(results[9].states[0].right,0);
     const getState=()=>page.evaluate(()=>tlipoca.snapshot());
     assert.deepEqual(await getState(),initial);
@@ -106,7 +165,7 @@ async function check(){
       c.dispatchEvent(new PointerEvent('pointerleave'));
       step(30);
       const reset=snapshot().params;
-      for(const key of ['Nod','Look','Listen','Wink']){
+      for(const key of ['Look','Listen','Wink']){
         const params=snapshot().params;
         document.querySelector('[data-act="'+key+'"]').click();
         if(player.state.action!==key||JSON.stringify(params)!==JSON.stringify(snapshot().params))throw Error('interruption');
@@ -136,6 +195,7 @@ async function check(){
       const refs=(await (await fetch('Tlipoca.model3.json')).json()).FileReferences;
       const clips={};
       for(const [key,[ref]] of Object.entries(refs.Motions))clips[key]=await (await fetch(ref.File)).json();
+      if(Object.keys(clips).sort().join()!=='Idle,Listen,Look,Wink')throw Error('Unexpected motion list');
       const idle=compileClip(clips.Idle);
       const model=Live2DCubismCore.Model.fromMoc(tlipoca.moc);
       const p=model.parameters,get=id=>p.values[p.ids.indexOf(id)];
@@ -180,7 +240,16 @@ async function check(){
         await local.waitForURL(pathToFileURL(output).href);
         assert.deepEqual(await ready(local),initial);
         await local.getByText('死神装',{exact:true}).click();
+        await local.evaluate(()=>tlipoca.player.pause(false));
         await local.getByText('三眼',{exact:true}).click();
+        const phase=await local.evaluate(()=>{
+          const {player}=tlipoca;
+          player.tick(0);player.tick(50);player.tick(100);
+          const partial=tlipoca.eyePhase;
+          for(let i=3;i<=8;i++)player.tick(i*50);
+          return [partial,tlipoca.eyePhase];
+        });
+        assert(phase[0]>0&&phase[0]<1&&phase[1]===1);
         await local.getByText('歪头听',{exact:true}).click();
         const {params,action}=await local.evaluate(()=>({params:tlipoca.snapshot().params,action:tlipoca.player.state.action}));
         assert.equal(params.ParamOutfit,1);assert.equal(params.ParamEyeMode,1);assert.equal(action,'Listen');
@@ -188,7 +257,7 @@ async function check(){
       }
     }finally{await offline.close()}
     assert.deepEqual(errors,[]);
-    const result={meshCount:initial.meshes.length,vertexCount:initial.meshes.reduce((n,m)=>n+m.vertices.length/2,0),geometry,timing,autoplay,results,errors};
+    const result={meshCount:initial.meshes.length,vertexCount:initial.meshes.reduce((n,m)=>n+m.vertices.length/2,0),geometry,timing,eyeCheck,autoplay,results,errors};
     fs.writeFileSync(path.join(dest,'verification.json'),JSON.stringify(result,null,2));
     console.log('PASS',result.meshCount,'meshes',result.vertexCount,'vertices',results.length*5,'states',geometry,timing);
   }finally{if(browser)await browser.close();server.close()}

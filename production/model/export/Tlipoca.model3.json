@@ -14,13 +14,6 @@
           "FadeOutTime": 0.35
         }
       ],
-      "Nod": [
-        {
-          "File": "motions/Nod.motion3.json",
-          "FadeInTime": 0.18,
-          "FadeOutTime": 0.32
-        }
-      ],
       "Listen": [
         {
           "File": "motions/Listen.motion3.json",

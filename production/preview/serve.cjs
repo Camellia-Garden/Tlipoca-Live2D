@@ -13,7 +13,7 @@ const files = new Map([
   ['/Tlipoca.moc3',[path.join(root,'Tlipoca.moc3'),'application/octet-stream']],
   ['/Tlipoca.4096/texture_00.png',[path.join(root,'Tlipoca.4096/texture_00.png'),'image/png']]
 ]);
-for(const name of ['Idle','Listen','Nod','Look','Wink']){
+for(const name of ['Idle','Listen','Look','Wink']){
   const file='motions/'+name+'.motion3.json';
   files.set('/'+file,[path.join(root,file),'application/json']);
 }

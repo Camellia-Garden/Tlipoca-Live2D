@@ -27,7 +27,7 @@ export function createPlayer(model,motions,draw){
   const p=model.parameters,index=Object.fromEntries(p.ids.map((id,i)=>[id,i]));
   const state={time:0,paused:false,auto:true,follow:true,action:'',elapsed:0};
   const target={x:0,y:0,inside:false},follow={x:0,y:0,weight:0,tilt:0,lean:0,nod:0};
-  const actions=['Listen','Look','Nod','Wink'];
+  const actions=['Listen','Look','Wink'];
   let next=11.6,previous='',from={},pose={},last=null,frame=0;
   const label=document.querySelector('#activity');
   const actionButtons=[...document.querySelectorAll('[data-act]')];
@@ -50,7 +50,7 @@ export function createPlayer(model,motions,draw){
     from={...pose};state.action=action;state.elapsed=0;previous=action;
     if(state.paused)pause(false);else sync();
   }
-  function advance(dt){
+  function advance(dt,renderDelta=dt){
     state.time+=dt;
     const idle=clips.Idle.sample(state.time);
     if(state.action){
@@ -86,7 +86,7 @@ export function createPlayer(model,motions,draw){
     }
     pose=idle;
     for(const [id,value] of Object.entries(pose))set(id,value);
-    draw();
+    draw(renderDelta);
   }
   function tick(now){
     if(state.paused||document.hidden){last=null;return}
@@ -118,10 +118,10 @@ export function createPlayer(model,motions,draw){
   document.querySelector('#pause').onclick=()=>pause(!state.paused);
   sync();advance(0);frame=requestAnimationFrame(loop);
   return {state,play,pause,stop(){cancelAnimationFrame(frame)},
-    sample(time,action='',elapsed=0){
+    sample(time,action='',elapsed=0,frameDelta=0){
       pause(true);state.time=Math.max(0,Number.isFinite(time)?time:0);
       target.inside=false;for(const key in follow)follow[key]=0;
       state.action=actions.includes(action)?action:'';from=clips.Idle.sample(state.time);
-      state.elapsed=Math.max(0,Number.isFinite(elapsed)?elapsed:0);advance(0);sync();
+      state.elapsed=Math.max(0,Number.isFinite(elapsed)?elapsed:0);advance(0,frameDelta);sync();
     },tick};
 }
