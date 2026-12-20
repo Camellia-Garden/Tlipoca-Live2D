@@ -10,8 +10,7 @@ module.exports=async function checkFace(){
   if(parts.pink)throw Error('Unexpected blush layer');
   const m=Live2DCubismCore.Model.fromMoc(moc),p=m.parameters,d=m.drawables,ci=m.canvasinfo;
   m.update();
-  const roots=[];
-  const rig=createCast(m,parts,reactions,(part,x,y)=>roots.push([part,x,y]));
+  const rig=createCast(m,parts,reactions,()=>{},tlipoca.rig);
   const rest=d.vertexPositions.map(v=>v.slice());
   const ids=d.ids.map((id,i)=>/^(Face_Base|Brow_[AB]|Eye_.*|Mouth|Cheek_Mark|Lid_.*)$/.test(id)?i:-1).filter(i=>i>=0);
   if(ids.length!==11)throw Error('Face mesh coverage '+ids.length);
@@ -51,11 +50,8 @@ module.exports=async function checkFace(){
     for(const [id,value] of Object.entries(values))p.values[p.ids.indexOf(id)]=value;
     m.update();
     const scene=rig.prepare({time,layers});
-    roots.length=0;
-    rig.upper();
-    if(roots.length!==2)throw Error('Wrong arm count');
-    for(const [side,[part,x,y]] of roots.entries()){
-      if(part!==(values.ParamOutfit?parts.reaperUpper:parts.maidUpper))throw Error('Wrong sleeve');
+    if(scene.arms.length!==2||scene.reaper!==Boolean(values.ParamOutfit))throw Error('Wrong arm rig');
+    for(const [side,{origin:[x,y]}] of scene.arms.entries()){
       const [tx,ty]=pins[values.ParamOutfit][side]();
       const gap=Math.hypot(x-tx,y-ty);
       if(!(gap<12))throw Error('Shoulder offset '+[time,side,gap,layers[0]?.name]);
@@ -74,7 +70,7 @@ module.exports=async function checkFace(){
       for(let j=0;j<v.length;j+=2)peakShoulderTravel=Math.max(peakShoulderTravel,Math.hypot(v[j]-raw[j],v[j+1]-raw[j+1])*px);
     }
     for(const arm of scene.arms){
-      if(!Number.isFinite(arm.wx+arm.wy)||Math.abs(Math.hypot(arm.x-arm.sx,arm.y-arm.sy,arm.upperDepth)-336)>.01)
+      if(!Number.isFinite(arm.wx+arm.wy)||Math.abs(Math.hypot(...arm.positions[1].map((v,i)=>v-arm.positions[0][i]))-.336)>.00001)
         throw Error('Detached upper arm');
     }
     const i=d.ids.indexOf('Face_Base'),v=rig.vertices(i),neutral=rest[i];

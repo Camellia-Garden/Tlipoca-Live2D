@@ -1,119 +1,82 @@
-// Exercise the actual attachment renderer with stable, identity Cubism landmarks.
+// Test the same glTF joints and moving ghost as the player. See tools/face.cjs
+// for independent root registration on deformed Cubism geometry in the browser.
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const {PNG}=require('pngjs');
-const atlas=PNG.sync.read(fs.readFileSync(require.resolve('../production/model/ensemble/cast.png')));
-const {createCast,sleevePoint}=require('../production/preview/ensemble.js');
+const validator=require('gltf-validator');
+const {loadArms}=require('../production/preview/armature.js');
+const {createCast}=require('../production/preview/ensemble.js');
 const parts=require('../production/model/ensemble/cast.json');
-const actions=require('../production/model/ensemble/reactions.json');
-const names=new Map(Object.entries(parts).map(([name,rect])=>[rect,name]));
+const reactions=require('../production/model/ensemble/reactions.json');
+const clips=require('../production/model/export/Tlipoca.model3.json').FileReferences.Motions;
+const source=fs.readFileSync(require.resolve('../production/model/ensemble/Arms.gltf'),'utf8');
+const rig=loadArms(JSON.parse(source));
 const model={canvasinfo:{PixelsPerUnit:1,CanvasOriginX:0,CanvasOriginY:0},
-  parameters:{ids:['ParamOutfit','ParamCheek'],values:[0,0]},
+  parameters:{ids:['ParamOutfit'],values:[0]},
   drawables:{ids:['Eye_Normal','Eye_Fixed','Maid_Bow','Maid_Dress','Ghost','Reaper_Cape'],
     vertexPositions:Array(6).fill(new Float32Array([0,0,5000,0,0,-5000])),indices:Array(6).fill([0,1,2])}};
-let list=[];
-const cast=createCast(model,parts,actions,(rect,...args)=>{
-  assert(args.slice(0,8).every(Number.isFinite)&&(!args[8]||args[8].every(Number.isFinite)),names.get(rect));
-  list.push({name:names.get(rect),args});
-});
-function sample(name,amount,outfit,time=2){
-  list=[];model.parameters.values[0]=outfit;
-  const scene=cast.prepare({time,layers:[{name,amount}],action:name,elapsed:time,length:6});
-  cast.lining();cast.underlay();cast.upper();cast.render();
-  return {list,scene:{...scene}};
-}
-for(const [id,{gesture}] of Object.entries(actions)){
-  if(!gesture)continue;
-  const reaper=sample(id,1,1).list.map(p=>p.name);
-  const maid=sample(id,1,0).list.map(p=>p.name);
-  assert(reaper.some(n=>n.startsWith('reaper'))&&!reaper.some(n=>n.startsWith('maid')),id+' 死神装 '+reaper);
-  assert(maid.some(n=>n.startsWith('maid'))&&!maid.some(n=>n.startsWith('reaper')),id+' 女仆装 '+maid);
-}
-// Use the nontransparent texels in the emitted quads, including the same
-// UV strip bend as viewer.js. Shared pivots alone cannot detect cutout gaps.
-const cloud=new Map();
-function samples(part){
-  if(!cloud.has(part.name)){
-    const [tx,ty,w,h]=parts[part.name],uv=[];
-    for(let y=1;y<h;y+=3)for(let x=1;x<w;x+=3){
-      if(atlas.data[4*((ty+y)*atlas.width+tx+x)+3]>190)uv.push([x/w,y/h]);
+const cast=createCast(model,parts,reactions,(rect,...args)=>assert(rect&&args.every(Number.isFinite)),rig);
+const ease=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
+const dist=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
+const span=(a,b)=>Math.hypot(a.wx-b.wx,a.wy-b.wy);
+function inspect(){
+  for(const id of ['maidUpper','maidBell','reaperUpper','reaperBell','knuckles','surprised','shyGhost','puffed','dizzy','squint'])
+    assert(!parts[id],id+' obsolete sprite');
+  for(const mesh of rig.g.meshes){
+    const {attributes,indices}=mesh.primitives[0];
+    // Every ring, including both sides of the elbow, is connected in one surface.
+    const tris=rig.data(indices),n=rig.data(attributes.POSITION).length/3;
+    const parent=Array.from({length:n},(_,i)=>i);
+    function find(i){while(parent[i]!==i)i=parent[i];return i}
+    for(let i=0;i<tris.length;i+=3){
+      const root=find(tris[i]);
+      parent[find(tris[i+1])]=root;parent[find(tris[i+2])]=root;
     }
-    cloud.set(part.name,uv);
+    assert.equal(new Set(parent.map(find)).size,1);
   }
-  return cloud.get(part.name);
-}
-function mask(part){
-  const [x,y,w,h,angle,ax,ay,,bend]=part.args,c=Math.cos(angle),s=Math.sin(angle);
-  const occupied=new Set();
-  for(const [i,j] of samples(part)){
-    const dx=(i-ax)*w,dy=(j-ay)*h;
-    const row=bend?j/(1-.295*bend[2]):j;
-    if(row>1)continue;
-    const [xx,yy]=bend?sleevePoint(i,row,w,h,c,s,ax,ay,bend):[c*dx-s*dy,s*dx+c*dy];
-    const X=x+xx,Y=y+yy;
-    occupied.add(Math.floor(X/6)+1024*Math.floor(Y/6));
-  }
-  return occupied;
-}
-function checkSleeve(part,label){
-  const [,,w,h,angle,ax,ay,,bend]=part.args,c=Math.cos(angle),s=Math.sin(angle);
-  const signed=(a,b,c)=>((b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]))*Math.sign(w);
-  let prev;
-  for(let k=0;k<=16;k++){
-    const row=[0,1].map(i=>sleevePoint(i,k/16,w,h,c,s,ax,ay,bend));
-    if(prev)assert(signed(prev[0],prev[1],row[0])>0&&signed(row[0],prev[1],row[1])>0,label+' sleeve flip '+k);
-    prev=row;
-  }
-}
-function overlaps(a,b){
-  let count=0;
-  for(const k of a)if(b.has(k))count++;
-  return count;
-}
-let frames=0,maxStep=0,maxTurn=0,minWrist=Infinity,minElbow=Infinity,contacts=0;
-const clips=require('../production/model/export/Tlipoca.model3.json').FileReferences.Motions;
-const ease=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
-for(const [id,{gesture,onset,release}] of Object.entries(actions)){
-  if(!gesture)continue;
-  const duration=require('../production/model/export/'+clips[id][0].File).Meta.Duration;
-  let prev;
-  for(let i=0;i<=duration*60;i++){
-    const t=i/60,amount=ease(t/onset)*ease((duration-t)/release);
-    const pair=[0,1].map(outfit=>sample(id,amount,outfit,t));
-    assert.deepEqual(pair[0].scene.arms,pair[1].scene.arms);
-    for(const [outfit,{list,scene}] of pair.entries()){
-      frames++;
-      const prefix=outfit?'reaper':'maid',other=outfit?'maid':'reaper';
-      assert(!list.some(p=>p.name.startsWith(other)),id+' mixed wardrobe');
-      const upper=list.filter(p=>p.name===prefix+'Upper'),bells=list.filter(p=>p.name===prefix+'Bell');
-      assert.equal(bells.length,2);assert.equal(upper.length,2);
-      for(const [index,r] of scene.arms.entries()){
-        const label=[id,prefix,i,index].join(' ');
-        if(prev){
-          const q=prev[index];
-          const step=Math.hypot(q.wx-r.wx,q.wy-r.wy);
-          const turn=Math.acos(Math.min(1,Math.max(-1,Math.cos(q.angle-r.angle))));
-          maxStep=Math.max(maxStep,step);maxTurn=Math.max(maxTurn,turn);
-          assert(step<30&&turn<.21,label+' motion step '+step+' '+turn);
+  let frames=0,maxWristStep=0,maxGhostStep=0,maxTailStep=0,minClearance=Infinity,maxBoneError=0;
+  for(const [action,{onset,release,gesture}] of Object.entries(reactions)){
+    const length=require('../production/model/export/'+clips[action][0].File).Meta.Duration;
+    for(const outfit of [0,1]){
+      model.parameters.values[0]=outfit;
+      let previous;
+      for(let i=0;i<=Math.round(length*60);i++){
+        frames++;
+        const time=i/60,amount=ease(time/onset)*ease((length-time)/release);
+        const scene=cast.prepare({time,action,elapsed:time,length,layers:[{name:action,amount}]});
+        cast.lining();cast.underlay();cast.behind();cast.render();
+        const {arms,spirit:p}=scene,[l,r]=arms;
+        const label=[action,outfit,i].join(' ');
+        assert(r.wx>l.wx,label+' crossed wrists');
+        if(gesture==='shy'||gesture==='palms')assert(r.wx-l.wx>192,label+' crossed cuffs');
+        const gap=dist(l.positions[9],r.positions[9])*1000;
+        minClearance=Math.min(minClearance,gap);
+        assert(gap>190,label+' wrist clearance '+gap);
+        for(const arm of arms){
+          const {positions:m,matrices}=arm;
+          assert(matrices.every(Number.isFinite));
+          maxBoneError=Math.max(maxBoneError,Math.abs(1000*dist(m[0],m[1])-336),Math.abs(1000*dist(m[1],m[9])-398));
+          assert(maxBoneError<.001,label+' bone length');
         }
-        assert(Math.abs(Math.hypot(r.x-r.sx,r.y-r.sy,r.upperDepth)-336)<.001,label+' upper length');
-        assert(Math.abs(Math.hypot(r.wx-r.x,r.wy-r.y,r.foreDepth)-398)<.001,label+' forearm length');
-        const bell=bells.find(p=>Math.sign(p.args[2])===-r.dir);
-        const arm=upper.find(p=>Math.sign(p.args[2])===-r.dir);
-        const matching=p=>Math.hypot(p.args[0]-bell.args[0],p.args[1]-bell.args[1])<.001;
-        const hand=list.find(p=>p.name===r.hand&&matching(p))||
-          (r.u<.12&&list.find(p=>p.name==='knuckles'&&matching(p)));
-        assert(arm&&bell.args[7]===1,label);
-        checkSleeve(bell,label);
-        assert(hand,label);
-        contacts++;
-        const cloth=mask(bell);
-        const wrist=overlaps(mask(hand),cloth),elbow=overlaps(mask(arm),cloth);
-        minWrist=Math.min(minWrist,wrist);minElbow=Math.min(minElbow,elbow);
-        assert(wrist>=3&&elbow>=10,label+' contact cells '+wrist+' '+elbow);
+        const [tx,ty]=p.tail,c=Math.cos(p.rotation),s=Math.sin(p.rotation);
+        const tail=[p.x+tx*c*p.sx-ty*s*p.sy,p.y+ty*c*p.sy+tx*s*p.sx];
+        assert(Math.abs(tx)<182&&ty<333&&ty>0,label+' tail outside surface '+p.tail);
+        if(gesture==='grip'&&amount===1)assert(dist(tail,[l.gx+9,l.gy+4])<.001,label+' loose grip');
+        const head=[p.x,p.y];
+        if(previous){
+          const step=Math.max(...arms.map((arm,j)=>span(arm,previous.arms[j])));
+          maxWristStep=Math.max(maxWristStep,step);
+          maxGhostStep=Math.max(maxGhostStep,dist(head,previous.head));
+          maxTailStep=Math.max(maxTailStep,dist(tail,previous.tail));
+          assert(step<26&&maxGhostStep<47&&maxTailStep<65,label+' jump '+[step,maxGhostStep,maxTailStep]);
+        }
+        previous={arms,head,tail};
       }
     }
-    prev=pair[0].scene.arms;
   }
+  console.log({frames,minClearance,maxWristStep,maxBoneError,maxGhostStep,maxTailStep});
 }
-console.log('Paired gesture frames',frames,{maxStep,maxTurn,minWrist,minElbow,contacts});
+validator.validateString(source).then(({issues,info})=>{
+  console.log('glTF',issues.numErrors,'errors',issues.numWarnings,'warnings',info.totalVertexCount,'vertices');
+  assert.equal(issues.numErrors+issues.numWarnings,0);
+  inspect();
+}).catch(e=>{console.error(e);process.exitCode=1});

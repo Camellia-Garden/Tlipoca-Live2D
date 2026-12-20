@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {createServer}=require('../production/preview/serve.cjs');
 const {build,output}=require('../production/preview/build-offline.cjs');
-const dest=path.resolve(__dirname,'../reports/runtime-v05');
+const dest=path.resolve(__dirname,'../reports/runtime-v06');
 async function ready(page){
   await page.waitForFunction(()=>window.tlipoca?.player.state.time>.08,null,{timeout:12000});
   const startup=await page.evaluate(()=>{
@@ -154,6 +154,34 @@ async function check(){
           step(1);
           if(tlipoca.layers.length!==1||tlipoca.layers[0].name!==hug||tlipoca.layers[0].amount!==1)
             throw Error('Dropped the ghost '+hug);
+        }
+      }
+      // Check held changes, including a second click half way through a blend.
+      // Read the ghost itself from the composited frame, not just its track.
+      let previous=null;
+      const ghost=result.spirit={frames:0,maxMoodStep:0,maxCentreStep:0,minOpacity:255};
+      for(const [id,count] of [['Cuddle',38],['Spin',10],['Sulky',8],['Dream',39],['Sulky',44]]){
+        player.play(id);
+        for(let i=0;i<count;i++){
+          player.tick(now+=1000/60);
+          const p=tlipoca.scene.spirit,arms=tlipoca.scene.arms;
+          const moods=['content','dizzy','puffed'].map(k=>p.weight(k));
+          if(Math.abs(moods.reduce((a,b)=>a+b)-1)>1e-6)throw Error('Lost expression');
+          const s=Math.min(canvas.width/1402,canvas.height/1842);
+          // Sample the forehead above the eyes. The geometric centre can contain the mouth.
+          const fx=p.x+73*p.sy*Math.sin(p.rotation),fy=p.y-73*p.sy*Math.cos(p.rotation);
+          const cx=Math.round(canvas.width/2+(fx-676)*s),cy=Math.round((1770-18-fy)*s);
+          const rgba=new Uint8Array(4);
+          gl.readPixels(cx,cy,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+          ghost.frames++;
+          ghost.minOpacity=Math.min(ghost.minOpacity,rgba[3]);
+          if(rgba[3]<250||Math.min(...rgba.slice(0,3))<165)throw Error('Lost spirit body '+[id,i,rgba]);
+          if(previous){
+            ghost.maxCentreStep=Math.max(ghost.maxCentreStep,Math.hypot(p.x-previous.p.x,p.y-previous.p.y));
+            ghost.maxMoodStep=Math.max(ghost.maxMoodStep,...moods.map((v,j)=>Math.abs(v-previous.moods[j])));
+            if(ghost.maxCentreStep>6||ghost.maxMoodStep>.055||arms[0].wx>=arms[1].wx)throw Error('Jump during '+id);
+          }
+          previous={p,moods};
         }
       }
       player.play('Grab');step(9);

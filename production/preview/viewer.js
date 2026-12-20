@@ -1,5 +1,7 @@
+import {spiritSurface} from './spirit.js';
 // Minimal viewer for this model's ordinary, unmasked ArtMeshes.
-import {createCast,sleevePoint} from './ensemble.js';
+import {loadArms,armPainter} from './armature.js';
+import {createCast} from './ensemble.js';
 import {createPlayer} from './animation.js';
 const canvas=document.querySelector('canvas'),status=document.querySelector('#status');
 // These coordinates locate the eyes in the neutral PSD, before Cubism deformers act.
@@ -19,8 +21,8 @@ uniform sampler2D atlas;
 uniform float opacity,part;
 uniform vec2 gaze;
 uniform mat2 delta;
-uniform float phase,wink;
-uniform vec2 drape;
+uniform float phase;
+
 uniform mat3 normalMap,splitMap;
 vec2 track(vec2 xy,vec2 center,bool stacked){
   vec2 q=xy-center;
@@ -96,31 +98,24 @@ vec4 changingEye(){
   return vec4(mix(orig.rgb,c.rgb,blend),base.a);
 }
 void main(){
-  if(part== -5.){
-    // Very short ambient shadow onto existing garment pixels only.
-    float shade=texture2D(atlas,st,2.).a*.17;
-    gl_FragColor=vec4(vec3(.12,.072,.095)*shade,shade);
+  if(part== -6.){
+    vec4 prop=texture2D(atlas,st);
+    if(prop.a<.025)discard;
+    gl_FragColor=vec4(prop.rgb*prop.a,prop.a)*opacity;
     return;
   }
   if(part<0.){
-    // The real puff edge or mantle lies in front of the upper arm.
     vec4 cloth=texture2D(atlas,st);
-    bool mantle=part== -2.||part== -4.;
+    bool mantle=part== -2.;
     float dist=abs(art.x-664.);
-    // Blend the apron into its placket, preserving the darker puff trim at the sides.
-    float placket=mantle?0.:1.-smoothstep(50.,109.,dist);
-    float hem=mantle?1105.+.18*dist:1044.+21.*smoothstep(150.,218.,dist);
-    float mask=1.-smoothstep(hem-8.-20.*placket,hem+12.+53.*placket,art.y);
-    if(part< -2.5){
-      // The original moving shoulder edge overlaps extended cloth. As the
-      // wrist comes toward the viewer it passes in front of this edge.
-      float side=mix(drape.x,drape.y,smoothstep(608.,720.,art.x));
-      float capeHem=art.x<664.?1485.-.318*max(0.,dist-34.):1486.-.49*max(0.,dist-52.);
-      float edge=mix(860.,mantle?capeHem:hem+5.,side);
-      float feather=mix(29.,5.,smoothstep(.80,1.,side))+34.*placket;
-      mask=(1.-smoothstep(edge-feather,edge+2.,art.y))*smoothstep(853.,902.,art.y)*smoothstep(0.,.1,side);
+    float hem=mantle?1485.-.38*max(0.,dist-42.):1040.+23.*smoothstep(145.,218.,dist);
+    if(part== -3.){
+      float fade=1.-smoothstep(1018.,1082.,art.y);
+      gl_FragColor=vec4(cloth.rgb*cloth.a,cloth.a)*fade;
+      return;
     }
-    gl_FragColor=vec4(cloth.rgb*cloth.a,cloth.a)*mask;
+    if(cloth.a<.42||art.y>hem||art.y<760.)discard;
+    gl_FragColor=vec4(0.);
     return;
   }
   if(part==1.||part==3.){
@@ -130,12 +125,7 @@ void main(){
   }
   vec2 coord=st;
   float alpha=opacity;
-  if(part>8.5){
-    // Respond a beat later than her wink, keeping the companion's bow still.
-    vec2 q=art-vec2(1160.,737.);
-    float falloff=(1.-smoothstep(15.,30.,abs(q.x)))*(1.-smoothstep(18.,46.,abs(q.y)));
-    coord+=delta*vec2(0.,clamp(5.*q.y,-23.,23.)*falloff*wink);
-  }else if(part>0.){
+  if(part>0.){
     bool lid=part>3.5;
     float kind=lid?part-3.:part;
     bool fixedEye=kind>1.5&&kind<2.5;
@@ -192,6 +182,7 @@ async function start(){
   };
   const files=window.tlipocaFiles || (await (await fetchOK('Tlipoca.model3.json')).json()).FileReferences;
   const regions=files.cast||await (await fetchOK('cast.json')).json();
+  const rig=loadArms(files.rig||await (await fetchOK("Arms.gltf")).json());
   const reactions=files.reactions||await (await fetchOK('reactions.json')).json();
   for(const [id,spec] of Object.entries(reactions)){
     const button=document.createElement('button');
@@ -236,7 +227,7 @@ async function start(){
   }
   model.update();
   const ci=model.canvasinfo,units=ci.PixelsPerUnit;
-  const kinds={Eye_Normal:1,Eye_Fixed:2,Eye_Split:3,Lid_Right:4,Lid_Left:5,Lid_Twin:6,Ghost:9};
+  const kinds={Eye_Normal:1,Eye_Fixed:2,Eye_Split:3,Lid_Right:4,Lid_Left:5,Lid_Twin:6};
   // Compute the UV mapping from each mesh, so rotating a texture in the atlas is safe.
   function atlasTransform(a,t){
     for(let j=4;j<a.length;j+=2){
@@ -264,34 +255,31 @@ async function start(){
       index:buffer(d.indices[i],gl.ELEMENT_ARRAY_BUFFER)};
   });
   const gazeX=p.ids.indexOf('ParamEyeBallX'),gazeY=p.ids.indexOf('ParamEyeBallY');
-  const quad=new Float32Array(8*17),batch=buffer(quad);
-  const cast=createCast(model,regions,reactions,(rect,x,y,w,h,angle,ax,ay,a,bend)=>{
+  const spiritImage=spiritSurface(),spiritTexture=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,spiritTexture);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  for(const coord of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,coord,gl.CLAMP_TO_EDGE);
+  const paintArms=armPainter(gl,rig);
+  const quad=new Float32Array(16),batch=buffer(quad);
+  function quadDraw(rect,x,y,w,h,angle,ax,ay,a){
     const c=Math.cos(angle),s=Math.sin(angle),[tx,ty,tw,th]=rect;
-    // Sleeve strips curve from the wrist through the elbow toward the puff.
-    const rows=bend?16:1,count=(rows+1)*2;
+    const count=4;
     for(let k=0;k<count;k++){
-      const i=k%2,j=(k>>1)/rows,dx=(i-ax)*w,dy=(j-ay)*h;
-      const [X,Y,V]=bend?sleevePoint(i,j,w,h,c,s,ax,ay,bend):[c*dx-s*dy,s*dx+c*dy,j];
+      const i=k%2,V=k>>1,dx=(i-ax)*w,dy=(V-ay)*h;
+      const X=c*dx-s*dy,Y=s*dx+c*dy;
       quad[k*4]=(x+X-ci.CanvasOriginX)/units;
       quad[k*4+1]=(ci.CanvasOriginY-y-Y)/units;
       quad[k*4+2]=(tx+i*tw)/4096;quad[k*4+3]=1-(ty+V*th)/4096;
     }
-    if(bend){
-      const dx=6/units,dy=-12/units;
-      for(let k=0;k<count*4;k+=4){quad[k]+=dx;quad[k+1]+=dy}
-      gl.uniform1f(part,-5);
-      gl.blendFunc(gl.DST_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-      gl.bufferSubData(gl.ARRAY_BUFFER,0,quad);
-      gl.drawArrays(gl.TRIANGLE_STRIP,0,count);
-      gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-      gl.uniform1f(part,0);
-      for(let k=0;k<count*4;k+=4){quad[k]-=dx;quad[k+1]-=dy}
+    if(rect===regions.book||rect===regions.kitten){
+      gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.ALWAYS);gl.uniform1f(part,-6);
     }
     gl.uniform1f(opacity,a);gl.bufferSubData(gl.ARRAY_BUFFER,0,quad);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,count);
-  });
-  const wink=u('wink'),drape=u('drape');
-  let zoom=0,cue={layers:[],time:0};
+    gl.disable(gl.DEPTH_TEST);gl.uniform1f(part,0);
+  }
+  const cast=createCast(model,regions,reactions,quadDraw,rig);
+  let activeScene,zoom=0,cue={layers:[],time:0};
   function draw(dt=0,nextCue){
     if(nextCue)cue=nextCue;
     // Wait for an existing blink to open. Reversing direction preserves the current frame.
@@ -302,12 +290,12 @@ async function start(){
     }
     gl.uniform1f(phase,eyePhase);
     model.update();
-    const scene=cast.prepare(cue);
-    gl.uniform1f(wink,scene.blink*(1-p.values[rightOpen]));
+    const scene=activeScene=cast.prepare(cue);
+    scene.spirit.blink*=1-p.values[rightOpen];
     const ratio=Math.min(2.5,Math.max(1.6,devicePixelRatio),1800/Math.max(canvas.clientWidth,canvas.clientHeight)),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
     if(!w||!h)return;
     if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h}
-    gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const s=zoom?Math.min(w/850,h/860):Math.min(w/(ci.CanvasWidth+50+scene.wide*1100),h/(ci.CanvasHeight+72+scene.wide*362));
     gl.uniform2f(scale,2*s*units/w,2*s*units/h);
     gl.uniform2f(center,zoom?(666-ci.CanvasOriginX)/units:scene.wide*29/units,zoom?(ci.CanvasOriginY-403)/units:(h/s-ci.CanvasHeight+36)/(2*units));
@@ -323,13 +311,8 @@ async function start(){
           const active=eyePhase<.5?singleLid:twinLid;
           alpha=i===active?d.opacities[singleLid]+d.opacities[twinLid]:0;
         }
-        let vertices=cast.vertices(i);
-        if(d.ids[i]==='Ghost'){
-          alpha*=scene.ghost;
-          if(scene.dx||scene.dy||scene.turn!==1)vertices=vertices.map((v,k)=>k%2?v-scene.dy/units:
-            v+(scene.dx+(scene.gx-ci.CanvasOriginX-v*units)*(1-scene.turn))/units);
-        }
-        if(alpha<=0)continue;
+        const vertices=cast.vertices(i);
+        if(d.ids[i]==='Ghost'||alpha<=0)continue;
         const b=meshes[i];
         gl.uniform1f(part,b.kind);
         if(b.delta)gl.uniformMatrix2fv(delta,false,b.delta);
@@ -341,18 +324,25 @@ async function start(){
         gl.bindTexture(gl.TEXTURE_2D,textures[d.textureIndices[i]]);
         gl.uniform1f(opacity,alpha);gl.drawElements(gl.TRIANGLES,d.indices[i].length,gl.UNSIGNED_SHORT,0);
         if(d.ids[i]===(scene.reaper?'Reaper_Cape':'Maid_Dress')){
-          if(!scene.reaper)attachments(cast.underlay);
-          attachments(cast.upper);
-          frontCloth(i,scene.reaper?-2:-1);
+          if(!scene.reaper){attachments(cast.underlay);frontCloth(i,-3)}
         }
       }
+      attachments(()=>{
+        const {x,y,sx,sy,rotation}=scene.spirit;
+        gl.bindTexture(gl.TEXTURE_2D,spiritTexture);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,spiritImage(scene.spirit));
+        quadDraw([0,0,4096,4096],x,y,384*sx,512*sy,rotation,.5,216/640,1);
+      });
       attachments(cast.render);
-      const folds=scene.arms.map(r=>1-Math.min(1,r.u/.29)**2*(3-2*Math.min(1,r.u/.29)));
-      if(folds.some(v=>v>0)){
-        gl.uniform2f(drape,...folds);
-        frontCloth(d.ids.indexOf(scene.reaper?'Reaper_Cape':'Maid_Dress'),scene.reaper?-4:-3);
-        if(scene.reaper)frontCloth(d.ids.indexOf('Reaper_Ties'),-4);
-      }
+      // Depth-only mask from the current, deformed shoulder and mantle.
+      gl.enable(gl.DEPTH_TEST);gl.colorMask(false,false,false,false);
+      gl.depthFunc(gl.ALWAYS);
+      frontCloth(d.ids.indexOf(scene.reaper?'Reaper_Cape':'Maid_Dress'),scene.reaper?-2:-1);
+      gl.colorMask(true,true,true,true);
+      const cx=zoom?666:ci.CanvasOriginX+scene.wide*29;
+      const cy=zoom?403:ci.CanvasOriginY-(h/s-ci.CanvasHeight+36)/2;
+      paintArms(scene,s,[cx-w/(2*s),cy-h/(2*s)],program);
+      for(const loc of [pos,uv,rest])gl.enableVertexAttribArray(loc);
     }
     function frontCloth(i,kind){
       const b=meshes[i];
@@ -392,11 +382,11 @@ async function start(){
   }
   const player=createPlayer(model,clips,draw,reactions);
   new ResizeObserver(()=>draw()).observe(canvas);
-  window.tlipoca={model,moc,player,draw,reactions,get layers(){return cue.layers},get eyePhase(){return eyePhase},snapshot:()=>({
+  window.tlipoca={model,moc,rig,player,get scene(){return activeScene},draw,reactions,get layers(){return cue.layers},get eyePhase(){return eyePhase},snapshot:()=>({
     params:Object.fromEntries(p.ids.map((id,i)=>[id,p.values[i]])),
     meshes:d.ids.map((id,i)=>({id,opacity:d.opacities[i],vertices:Array.from(cast.vertices(i))}))
   })};
-  status.textContent='Cubism Core　·　'+d.count+' 网格　·　'+Object.keys(clips).length+' 段动作';
+  status.textContent='Cubism Core　·　48 个手臂关节　·　'+Object.keys(clips).length+' 段动作';
   status.classList.add('ready');
 }
 start().catch(e=>{status.textContent=e.message;console.error(e)});

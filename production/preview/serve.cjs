@@ -13,8 +13,10 @@ const files = new Map([
   ['/Tlipoca.moc3',[path.join(root,'Tlipoca.moc3'),'application/octet-stream']],
   ['/Tlipoca.4096/texture_00.png',[path.join(root,'Tlipoca.4096/texture_00.png'),'image/png']]
 ]);
+files.set('/spirit.js',[path.join(__dirname,'spirit.js'),'text/javascript; charset=utf-8']);
+files.set('/armature.js',[path.join(__dirname,'armature.js'),'text/javascript; charset=utf-8']);
 files.set('/ensemble.js',[path.join(__dirname,'ensemble.js'),'text/javascript; charset=utf-8']);
-for(const file of ['reactions.json','cast.json','cast.png']){
+for(const file of ['Arms.gltf','reactions.json','cast.json','cast.png']){
   files.set('/'+file,[path.join(root,'../ensemble',file),file.endsWith('.png')?'image/png':'application/json']);
 }
 const refs=JSON.parse(fs.readFileSync(path.join(root,'Tlipoca.model3.json'))).FileReferences;

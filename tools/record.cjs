@@ -5,7 +5,9 @@ const {once}=require('node:events');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {build,output}=require('../production/preview/build-offline.cjs');
-const file=path.join(__dirname,'../production/preview/Tlipoca-v05.mp4');
+// Optional paired close-up. Supply an offline page built at the previous revision.
+const compare=process.env.TLIPOCA_V05_HTML;
+const file=path.join(__dirname,'../production/preview',compare?'Arms-v05-v06.mp4':'Tlipoca-v06.mp4');
 async function record(){
   build();
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
@@ -20,6 +22,14 @@ async function record(){
     const page=await browser.newPage({viewport:{width:960,height:880},offline:true});
     await page.goto(pathToFileURL(output).href);
     await page.waitForFunction(()=>window.tlipoca);
+    if(compare){
+      await page.evaluate(async html=>{
+        const frame=document.createElement('iframe');
+        frame.style.cssText='position:absolute;left:-1100px;top:0;width:960px;height:880px';
+        frame.srcdoc=html;document.body.append(frame);
+      },require('node:fs').readFileSync(compare,'utf8'));
+      await page.waitForFunction(()=>document.querySelector('iframe').contentWindow.tlipoca);
+    }
     await page.exposeFunction('sendFrame',async data=>{
       if(failed)throw failed;
       if(ffmpeg.exitCode!==null)throw Error('FFmpeg stopped');
@@ -35,28 +45,59 @@ async function record(){
       const ctx=dst.getContext('2d'),p=model.parameters;
       const outfit=p.ids.indexOf('ParamOutfit'),mode=p.ids.indexOf('ParamEyeMode');
       // Both costumes share each motion clock. Keep the full onset and release.
-      const panels=['Shy','Reach','Cuddle','Grab','Reap','Happy','Vow','Dismay','Butterfly','Read'];
+      const before=document.querySelector('iframe')?.contentWindow;
+      const old=before?.document.querySelector('canvas');
+      if(before){
+        before.tlipoca.player.stop();
+        src.style.cssText=old.style.cssText='width:544px;height:724px';
+      }
+      const panels=before?['Vow','Grab','Butterfly']:['Vow','Grab','Butterfly','Cuddle','Shy','Reach','Reap','Happy','Dismay','Read'];
       const bg=ctx.createLinearGradient(0,0,1080,720);
       bg.addColorStop(0,'#b2a7b1');bg.addColorStop(1,'#746e84');
       const durations={};
       for(const [id,[ref]] of Object.entries(tlipocaFiles.Motions))
         durations[id]=(await (await fetch(ref.File)).json()).Meta.Duration;
       const counts=panels.map(id=>Math.round(durations[id]*60)+18);
+      // Record the real live hand-off while holding the companion.
+      if(!before){panels.push('Hold');counts.push(540)}
+      const transition=new Map([[0,'Cuddle'],[170,'Spin'],[252,'Sulky'],[338,'Dream']]);
       const total=counts.reduce((sum,n)=>sum+n,0);
       let frame=0;
       for(const [pair,id] of panels.entries())for(let n=0;n<counts[pair];n++,frame++){
         const t=frame/60,at=n/60;
         ctx.fillStyle=bg;ctx.fillRect(0,0,1080,800);
         ctx.fillStyle='#24222b';ctx.fillRect(0,720,1080,80);
-        p.values[mode]=Number([2,4,7,8].includes(pair));
+        p.values[mode]=Number(!before&&[1,3,6,8].includes(pair));
+        if(id==='Hold'){
+          if(!n){
+            player.sample(t);player.state.hold=true;player.state.auto=false;
+          }
+          if(transition.has(n))player.play(transition.get(n));
+          if(n===440)document.querySelector('#reset').click();
+          player.tick(t*1000);
+        }
         [0,1].forEach(i=>{
           const length=durations[id],time=at;
+          if(before){
+            const c=i?src:old;
+            const actor=i?player:before.tlipoca.player;
+            actor.sample(t,time<length?id:'',time,1/60);
+            const unit=Math.min(c.width/1402,c.height/1842);
+            ctx.save();ctx.beginPath();ctx.rect(i*540,0,540,720);ctx.clip();
+            ctx.drawImage(c,c.width/2-546*unit,c.height-1376*unit,1032*unit,1376*unit,540*i,0,540,720);
+            ctx.restore();
+            ctx.textAlign='center';ctx.textBaseline='middle';
+            ctx.font='600 27px Microsoft YaHei';ctx.fillStyle=i?'#ffced1':'#e1dde4';
+            ctx.fillText((i?'v06':'v05')+'   /   '+reactions[id].label,270+i*540,760);
+            return;
+          }
           p.values[outfit]=i;
-          player.sample(t,time<length?id:'',time,i===0?1/60:0);
+          if(id==='Hold')tlipoca.draw();
+          else player.sample(t,time<length?id:'',time,i===0?1/60:0);
           ctx.drawImage(src,540*i,0,540,720);
           ctx.textAlign='center';ctx.textBaseline='middle';
           ctx.font='600 28px Microsoft YaHei';ctx.fillStyle='#fff6f3';
-          ctx.fillText((i?'死神装':'女仆装')+'  ·  '+reactions[id].label,270+i*540,760);
+          ctx.fillText((i?'死神装':'女仆装')+'  ·  '+(id==='Hold'?'连续换表情':reactions[id].label),270+i*540,760);
         });
         ctx.fillStyle='#ffffff44';ctx.fillRect(539,0,2,800);
         ctx.fillStyle='#eebabe';ctx.fillRect(0,795,1080*(frame+1)/total,5);
