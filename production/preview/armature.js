@@ -40,7 +40,7 @@ export function loadArms(g){
     const lift=tracksAt.reduce((v,p)=>v+(p.gesture&&p.gesture!=='vow'&&p.gesture!=='wave'?p.mix*p.u:0),0);
     const lowering=tracksAt.reduce((v,p)=>v+(!p.gesture||p.gesture==='cuff'?p.mix:0),0);
     const pole=tracksAt.reduce((v,p)=>v+(p.gesture==='blade'?p.mix*p.u:0),0);
-    const arcOut=side===0?-.18*chest*lift:(.34*chest+.23*pole)*lowering**3;
+    const arcOut=side===0?-.216*chest*lift:(.34*chest+.23*pole)*lowering**3;
     const turn=side===0?[0,Math.sin(arcOut),0,Math.cos(arcOut)]:[0,0,Math.sin(arcOut),Math.cos(arcOut)];
     const swing=Math.sin(2.31*time+side*.47)+.37*Math.sin(3.76*time-.6);
     for(const {node,rotation,translation,index:i} of bones){

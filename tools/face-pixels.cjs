@@ -46,7 +46,20 @@ module.exports=async function facialPixels(){
       if(!total)throw Error('Missing brow '+bx);
       return sum/total;
     });
-    return {red,brow};
+    // Compare the central lash to its two ends, independently of the head tilt.
+    const lash=[733,761,789].map(x=>{
+      let sum=0,n=0;
+      for(let i=-2;i<=2;i++)for(let y=446;y<504;y++){
+        if(pixels[offset(x+i,y)+1]<90){sum+=y;n++}
+      }
+      return sum/n;
+    });
+    let leak=0;
+    for(const [cx,cy] of eyes)for(let y=-17;y<=29;y++)for(let x=-23;x<=23;x++){
+      const k=offset(cx+x,cy+y);
+      if(pixels[k]-pixels[k+1]>78&&pixels[k]>125)leak++;
+    }
+    return {red,brow,leak,arc:(lash[0]+lash[2])/2-lash[1]};
   }
   let maxBrowDrift=0,minOpenRatio=1,combinations=0;
   for(const outfit of [0,1])for(const mode of [0,1]){
@@ -54,8 +67,10 @@ module.exports=async function facialPixels(){
     const ref=readFace(mode);
     for(const action of Object.keys(reactions)){
       player.sample(1.8,action,2.24);
-      const {red,brow}=readFace(mode);
-      const closed=action==='Sleep';
+      const {red,brow,arc,leak}=readFace(mode);
+      const closed=action==='Sleep'||action==='Happy';
+      if(closed&&(leak>3||!(action==='Happy'?arc>1:arc<0)))
+        throw Error('Closed lid '+[action,outfit,mode,arc,leak]);
       red.forEach((value,i)=>{
         if(closed?value>3:value<ref.red[i]*.65)throw Error('Iris '+[action,outfit,mode,i,value,ref.red[i]]);
         if(!closed)minOpenRatio=Math.min(minOpenRatio,value/ref.red[i]);

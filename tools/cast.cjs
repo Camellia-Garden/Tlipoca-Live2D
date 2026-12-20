@@ -81,11 +81,25 @@ function extras(){
     }
     p('M73 46 Q76 39 79 46 L77 90 H75Z','#42291d');
   });
-  art('tiny',74,52,(p,g)=>{
-    const a=g.createRadialGradient(37,26,12,37,26,21);
-    a.addColorStop(0,'#fff7f5');a.addColorStop(1,'#fff7f500');
+  // Short broken strokes on the closed lips, as in portraits 3431 and 3499.
+  // Oversample the linework for the close-up view. Only the central ink is opaque.
+  const lips={
+    smile:'M14 24 Q19 27 29 28 M39 28 Q51 28 60 22',
+    uneasy:'M22 24 Q25 27 29 27 M36 26 Q45 25 51 28',
+    pout:'M24 28 Q36 21 49 27',
+    firm:'M26 26 L48 25',
+    hush:'M30 25 Q36 27 44 25',
+    sigh:'M33 24 L41 27',
+    tiny:'M31 24 Q38 20 43 26 Q38 29 31 24Z',
+    breath:'M30 26 Q31 20 37 20 Q44 20 44 26 Q42 32 36 31 Q30 31 30 26Z'
+  };
+  for(const [name,path] of Object.entries(lips))art(name,222,156,(p,g)=>{
+    g.scale(3,3);
+    const a=g.createRadialGradient(37,26,11,37,26,22);
+    a.addColorStop(0,'#fff7f6');a.addColorStop(1,'#fff7f600');
     g.fillStyle=a;g.fillRect(0,0,74,52);
-    p('M31 24 Q38 20 43 26 Q38 29 31 24Z','#cb716e','#814842',1.9);
+    const parted=name==='tiny'||name==='breath';
+    p(path,parted?'#d88780':null,parted?'#854e48':'#98635f',parted?1.8:2.25);
   });
 }
 async function assemble(){

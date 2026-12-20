@@ -90,15 +90,21 @@ module.exports=async function checkFace(){
   for(const [name,clip] of Object.entries(clips)){
     if(reactions[name]){
       const peak=clip.sample(clip.length*.48);
-      const expected=name==='Sleep'?0:1;
+      const expected=['Sleep','Happy'].includes(name)?0:1;
+      if(clip.length<7||clip.length-reactions[name].onset-reactions[name].release<4.5)
+        throw Error('Truncated pose '+name);
+      if((peak.ParamMouthForm>0)!==(name==='Happy'))throw Error('Unexpected smile '+name);
+      if(name==='Happy'&&(peak.ParamMouthOpenY||peak.ParamMouthForm<.4||clip.sample(1).ParamEyeLOpen!==1||
+         clip.sample(clip.length-1).ParamEyeLOpen!==1))throw Error('Kitten contact timing');
       if(peak.ParamEyeLOpen!==expected||peak.ParamEyeROpen!==expected)throw Error('Held eye '+name);
     }
     let partial=0;
     for(let i=0;i<=Math.round(clip.length*60);i++){
       const time=i/60;
       const pose=clip.sample(time);
-      if(reactions[name]&&(!['tiny','still'].includes(reactions[name].mouth)||
-         pose.ParamMouthForm!==0||pose.ParamMouthOpenY>.15))throw Error('Overstated expression '+name);
+      if(reactions[name]&&((reactions[name].mouth!=='still'&&!parts[reactions[name].mouth])||
+         pose.ParamMouthForm<-.25||pose.ParamMouthForm>(name==='Happy'?.48:0)||
+         pose.ParamMouthOpenY<0||pose.ParamMouthOpenY>.23))throw Error('Overstated expression '+name);
       partial=[pose.ParamEyeLOpen,pose.ParamEyeROpen].some(v=>v>.001&&v<.999)?partial+1:0;
       if(partial>16)throw Error('Stuck lid '+name);
       const spec=reactions[name];

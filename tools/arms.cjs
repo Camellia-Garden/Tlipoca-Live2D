@@ -75,8 +75,12 @@ function inspect(){
   }
   assert(overlap>92&&overlap<143);
   console.log({profile:left.widths,raised:left.raisedWidth,overlap});
-  for(const id of ['maidUpper','maidBell','reaperUpper','reaperBell','knuckles','book','smile','pout','laugh','surprised','shyGhost','puffed','dizzy','squint'])
+  for(const id of ['maidUpper','maidBell','reaperUpper','reaperBell','knuckles','book','laugh','surprised','shyGhost','puffed','dizzy','squint'])
     assert(!parts[id],id+' obsolete sprite');
+  for(const [id,{mouth}] of Object.entries(reactions)){
+    if(mouth!=='still')assert(parts[mouth],id+' requires lip drawing');
+    assert.equal(mouth==='smile',id==='Happy');
+  }
   for(const mesh of rig.g.meshes){
     const {attributes,indices}=mesh.primitives[0];
     // Every ring, including both sides of the elbow, is connected in one surface.

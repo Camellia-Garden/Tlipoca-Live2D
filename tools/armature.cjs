@@ -49,7 +49,7 @@ function target(name,s){
     case 'shy':return [-s*43,-152,359,1.68];
     case 'palms':return [s*1,-155,341,2.22];
     case 'hug':return left?[-29,68,371,2.36]:[-79,187,489,2.31];
-    case 'cat':return [-s*28,left?139:167,361,2.43];
+    case 'cat':return left?[-168,-114,355,2.14]:[-256,-53,386,2.42];
     case 'pinch':return left?[-135,76,349,1.69]:[-68,104,321,2.05];
     case 'grip':return left?[-157,55,332,1.84]:[-57,47,293,1.99];
     case 'cuff':return left?[-188,27,305,1.43]:null;
@@ -63,7 +63,7 @@ function target(name,s){
 function handPose(name,s,t,shoulder,bend,base,result){
   const left=s<0,holding=left&&['grip','pinch','cuff'].includes(name);
   const target={
-    wave:[.12,-1,.21],vow:[-.70,-.62,.51],cat:[-.56*s,-.47,.63],
+    wave:[.12,-1,.21],vow:[-.70,-.62,.51],cat:left?[.37,-.54,.72]:[-.71,-.40,.54],
     hug:left?[.84,-.34,.54]:[-.84,-.33,.61],
     shy:[-.23*s,-.83,.47],palms:[-.32*s,-.94,.18],
     pinch:left?[.32,-.85,.26]:[-.46,-.57,.56],
@@ -116,7 +116,7 @@ function pose(name,s,t){
   // The fingertips start under the other cuff. Lead the single-handed
   // reach outwards before the fingertips rise across the apron.
   const clear=name==='vow'?580*t*Math.exp(-t/.064):0;
-  const wrist=[-s*92*(1-t)+t*x+s*(name==='blade'&&s<0?12:36)*k+clear,
+  const wrist=[-s*87*(1-t)+t*x+s*(name==='blade'&&s<0?12:36)*k+clear,
     (651+3*s)*(1-t)+t*y+34*Math.sin(2*Math.PI*t),(222-29*s)*(1-t)+t*z+239*k];
   const radial=unit(wrist),len=Math.min(A+B-2,Math.hypot(...wrist));
   const pole=[s*(.055+.15*k+.355*t),1,-.88+.77*t];
@@ -250,13 +250,13 @@ function arm(s){
   }
   // The soft heel narrows at the wrist. The palm thins toward the web,
   // and the little finger starts farther back than the middle finger.
-  loft(2,36,[skin(-64,0,0,24,22,fore),skin(-6,0,0,24,19,fore,hand,.55),
-    skin(15,-s*2,0,28,19,hand),skin(38,-s*3,-2,35,18,hand),
-    skin(60,0,-1,37,15,hand),skin(74,0,0,36,13,hand),
-    skin(83,-s*3,0,30,11,hand),skin(89,-s*6,0,18,7,hand),skin(91,-s*7,0,4,3,hand)]);
+  loft(2,36,[skin(-64,0,0,22,19,fore),skin(-6,0,0,21,16,fore,hand,.55),
+    skin(16,-s*2,0,24,16,hand),skin(40,-s*3,-2,30,15,hand),
+    skin(63,0,-1,32.5,13,hand),skin(77,0,0,32,11,hand),
+    skin(86,-s*3,0,27,9,hand),skin(92,-s*6,0,16,6,hand),skin(94,-s*7,0,4,3,hand)]);
   for(let i=0;i<5;i++){
-    const thumb=i===4,x=[-27,-9,9,26,-24][i]*s,y=[79,83,80,70,29][i];
-    const len=[90,99,91,74,72][i],r=[9.45,9.6,9.05,8.15,11.9][i];
+    const thumb=i===4,x=[-24,-8,8,23,-21][i]*s,y=[82,86,83,73,31][i];
+    const len=[94,104,95,77,75][i],r=[8.6,8.75,8.25,7.5,10.6][i];
     const a=thumb?'Thumb':'Finger'+i,b=thumb?'ThumbTip':'Middle'+i;
     const j=joint(a,'Wrist',[x,F+y,0]),k=joint(b,a,[x,F+y+len*.45,0]);
     const l=thumb?k:joint('Tip'+i,b,[x,F+y+len*.76,0]);

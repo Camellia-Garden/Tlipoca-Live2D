@@ -21,10 +21,16 @@ export function createCast(model,regions,reactions,emit,rig){
     }
     throw Error('未找到挂点 '+id);
   }
-  function frame(a,b,x,y){
+  function frame(a,b,x,y,roll=0){
     return ()=>{
-      const [l,t]=a(),[r,u]=b();
-      const angle=Math.atan2(u-t,r-l),c=Math.cos(angle),s=Math.sin(angle);
+      let [l,t]=a();
+      const [r,u]=b(),base=Math.atan2(u-t,r-l);
+      const angle=base+roll,c=Math.cos(angle),s=Math.sin(angle);
+      if(roll){
+        // Rotate the whole eye line around the lower face, including all attachments.
+        l+=(665-x)*(Math.cos(base)-c)-(550-y)*(Math.sin(base)-s);
+        t+=(550-y)*(Math.cos(base)-c)+(665-x)*(Math.sin(base)-s);
+      }
       const draw=(name,px,py,width,alpha=1,rotation=0,ax=.5,ay=.5,height)=>{
         if(alpha<.001)return;
         const rect=regions[name];
@@ -38,7 +44,9 @@ export function createCast(model,regions,reactions,emit,rig){
       return draw;
     };
   }
-  const head=frame(pin('Eye_Normal',581,461),pin('Eye_Fixed',753,461),581,461);
+  const near=pin('Eye_Normal',581,461),far=pin('Eye_Fixed',753,461);
+  let inclination=0;
+  const head=()=>frame(near,far,581,461,inclination)();
   const shoulder=frame(pin('Maid_Dress',602,1010),pin('Maid_Dress',726,1010),602,1010);
   const waist=frame(pin('Maid_Dress',614,1140),pin('Maid_Dress',714,1140),614,1140);
   const spirit=pin('Ghost',1218,787);
@@ -127,7 +135,7 @@ export function createCast(model,regions,reactions,emit,rig){
     const height=smooth((wrist[1]-root[1]+.651+.003*dir)/.85);
     const lift=height*(34+6*Math.sin(3.4*t));
     const opening=Math.sin(Math.PI*height);
-    const dx=(reach+dir*92)*.126+dir*opening*13;
+    const dx=(reach+dir*87)*.126+dir*opening*13;
     const dy=-lift+5*Math.sin(2*Math.PI*height)+5*a*(1-smooth(height/.12));
     return {bone,u:a,drag,dx,dy,rigPose};
   }
@@ -143,11 +151,18 @@ export function createCast(model,regions,reactions,emit,rig){
     const [gx,gy]=project(positions[16]);
     return {dir,u,drape,drag:driver.drag,sx,sy,x,y,wx,wy,gx,gy,positions,matrices,origin,rotation:[tip[0]-origin[0],tip[1]-origin[1]]};
   }
+  const cheekAngles={Happy:-.082,Cuddle:-.047,Dream:-.058,Shy:.031,Sulky:-.044,Grab:.026,Pinch:.026};
   function prepare(cue){
-    registerFace();
     const {layers,time,companion=[0,0,0]}=cue;
     const primary=layers[0];
     const samples=primary?.samples||[{name:primary?.name,amount:primary?.amount||0,mix:1,returning:primary?.returning}];
+    // Let the cheek meet the prop during the last part of the lift.
+    inclination=0;
+    for(const {name,amount,mix} of samples){
+      const angle=cheekAngles[name]||0;
+      inclination+=angle*smooth((amount-.51)/.49)*mix*(1+.065*Math.sin(time*2.2));
+    }
+    registerFace();
     const reaper=param('ParamOutfit')>.5;
     const drives=bones.map(bone=>drive(bone,samples,time));
     dress(drives);
@@ -157,6 +172,16 @@ export function createCast(model,regions,reactions,emit,rig){
     const cues=samples.filter(v=>v.name&&v.amount>0);
     const wide=cues.reduce((f,v)=>f+(reactions[v.name].gesture==='blade'?v.mix*smooth(v.amount/.70):0),0);
     Object.assign(scene,{layers:cues,time,dx,dy,wide,arms,reaper,blink});
+    // Accumulate expression controls on the same continuous weights as the arms.
+    scene.expression=[0,0,0,0];
+    for(const {name,amount,mix} of cues){
+      const {drop,slope,shadow,mouth}=reactions[name];
+      const strength=mix*smooth(amount/.86);
+      scene.expression[0]+=drop*strength;
+      scene.expression[1]+=slope*strength;
+      scene.expression[2]+=shadow*strength;
+      if(mouth==='smile')scene.expression[3]+=strength;
+    }
     scene.spirit=spiritPose(scene,body,head(),spirit(),reactions);
     return scene;
   }
@@ -174,7 +199,13 @@ export function createCast(model,regions,reactions,emit,rig){
   function props(body,gesture,a,weight){
     const {arms,time:t}=scene,bob=Math.sin(t*3.4);
     const prop=smooth((a-.38)/.34)*smooth((weight-.35)/.55);
-    if(gesture==='cat')body('kitten',(arms[0].wx+arms[1].wx)/2-8,arms[1].wy-98,335,prop,-.08+.025*bob);
+    if(gesture==='cat'){
+      // Lift from between the palms and transfer the anchor to the cheek.
+      const [x,y]=body.local(...head().point(445,711));
+      const carryX=(arms[0].wx+arms[1].wx)/2-12,carryY=arms[1].wy-165;
+      const nest=smooth((a-.68)/.32)*smooth((weight-.64)/.36);
+      body('kitten',carryX+(x-carryX)*nest,carryY+(y-carryY)*nest,314,prop,-.06+.018*bob);
+    }
     if(gesture==='blade')scythe(body,a,false,weight);
 
   }
@@ -200,8 +231,17 @@ export function createCast(model,regions,reactions,emit,rig){
     const face=head(),body=shoulder(),{x:gx,y:gy}=scene.spirit;
     const t=scene.time,sin=Math.sin;
 
-    const parted=scene.layers.reduce((v,p)=>v+(reactions[p.name].mouth==='tiny'?p.amount*p.mix:0),0);
-    if(parted)face('tiny',665,574,77,parted);
+    // Composite weighted mouth drawings without duplicating the neutral lip.
+    let remaining=1;
+    const lips=[];
+    for(const {name,amount,mix} of scene.layers){
+      const mouth=reactions[name].mouth;
+      if(mouth==='still')continue;
+      const alpha=mix*(mouth==='smile'?smooth((amount-.55)/.45):smooth((amount-.12)/.8));
+      lips.push([mouth,Math.min(1,alpha/Math.max(remaining,.0001))]);
+      remaining-=alpha;
+    }
+    for(const [mouth,alpha] of lips.reverse())face(mouth,665,574,74,alpha);
     for(const {name,amount:phase,mix:weight} of scene.layers){
       const a=phase*weight;
       const {gesture,ghost}=reactions[name];

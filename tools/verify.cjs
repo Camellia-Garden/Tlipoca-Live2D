@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {createServer}=require('../production/preview/serve.cjs');
 const {build,output}=require('../production/preview/build-offline.cjs');
-const dest=path.resolve(__dirname,'../reports/runtime-v09');
+const dest=path.resolve(__dirname,'../reports/runtime-v10');
 async function ready(page){
   await page.waitForFunction(()=>window.tlipoca?.player.state.time>.08,null,{timeout:12000});
   const startup=await page.evaluate(()=>{
@@ -146,7 +146,7 @@ async function check(){
         }
       };
       click('hold');
-      document.querySelector('[data-act="Sulky"]').click();step(59);
+      document.querySelector('[data-act="Sulky"]').click();step(89);
       if(!player.state.held)throw Error('Did not hold');
       const at=player.state.elapsed,before=snapshot().params;
       select('ParamEyeMode',1);select('ParamOutfit',1);step(13);
@@ -202,7 +202,7 @@ async function check(){
         player.play(id);step(6);
         if(player.state.action!==id||gl.getError()!==gl.NO_ERROR)throw Error('Cannot interrupt '+id);
       }
-      step(70);
+      step(118);
       if(tlipoca.layers.length||player.state.action)throw Error('Stale action');
       // Read real composited pixels during hand-off, with both costumes.
       result.minAlpha=255;
@@ -223,7 +223,7 @@ async function check(){
     assert.equal(duet.combinations,castNames.length*4);
     const results=[];
     for(const sample of [[0],[1.74],[2.16],[2.24],[9.83],[2.38],[8,'Listen',1.4],
-      [15,'Look',1.3],[16,'Look',3.6],[19,'Wink',.88],[32]]){
+      [15,'Look',1.3],[16,'Look',5.6],[19,'Wink',.88],[32]]){
       const states=await page.evaluate(args=>{
         const {player,model,snapshot}=tlipoca;
         player.sample(...args);
@@ -290,7 +290,7 @@ async function check(){
         if(player.state.action!==key||JSON.stringify(params)!==JSON.stringify(snapshot().params))throw Error('interruption');
         step(9);
       }
-      step(65);
+      step(111);
       if(player.state.action!=='')throw Error('recovery');
       c.click();
       if(player.state.action!=='Wink')throw Error('tap');
@@ -308,7 +308,7 @@ async function check(){
     await page.getByText('死神装',{exact:true}).click();
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.screenshot({path:path.join(dest,'phone.png')});
-    // Exercise several idle cycles without forcing the GPU to render 14,400 frames.
+    // Exercise several idle cycles without forcing the GPU to render 18,000 frames.
     const autoplay=await page.evaluate(async()=>{
       const {createPlayer,compileClip}=await import('/animation.js');
       const refs=(await (await fetch('Tlipoca.model3.json')).json()).FileReferences;
@@ -326,7 +326,7 @@ async function check(){
       move(.04);
       const actions=[];
       let previous='',closed,closedEnd;
-      for(let i=0;i<=14400;i++){
+      for(let i=0;i<=18000;i++){
         if(i===836)move(.96);
         if(i===838)canvas.dispatchEvent(new PointerEvent('pointerleave'));
         player.tick(i*1000/60);

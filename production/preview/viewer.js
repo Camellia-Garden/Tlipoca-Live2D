@@ -20,11 +20,33 @@ varying vec2 st,art;
 uniform sampler2D atlas;
 uniform float opacity,part,contactLine;
 uniform vec2 gaze;
+uniform vec4 expression; // lash drop, inner slope, shadow, smiling arc
 uniform mat2 delta;
 uniform float phase;
 
 uniform mat3 normalMap,splitMap;
+// Move only the lash band, leaving the lower rim and eye corners registered.
+vec2 upperLash(vec2 xy,vec2 center,bool stacked){
+  vec2 q=xy-center;
+  float x=clamp(q.x/46.,-1.,1.);
+  bool left=center.x<666.;
+  float rim=stacked?-14.+9.*x*x:-30.+18.*x*x+(left?-1.:7.)*x;
+  float d=q.y-rim;
+  float v=smoothstep(-24.,-5.,d)*(1.-smoothstep(5.,stacked?16.:30.,d));
+  float shift=expression.x+expression.y*(left?x:-x);
+  xy.y-=shift*(stacked?.45:1.)*v*(1.-smoothstep(29.,50.,abs(q.x)));
+  return xy;
+}
+vec4 shadeIris(vec4 c,vec2 q){
+  float color=smoothstep(.14,.32,c.r-c.g);
+  float above=1.-smoothstep(-3.,10.,q.y);
+  float glint=smoothstep(.69,.87,c.g)*(1.-smoothstep(19.,23.,length(q)));
+  vec3 shaded=mix(vec3(.99,.31,.36),vec3(.32,.07,.09),above);
+  c.rgb=mix(c.rgb,shaded,expression.z*max(color,glint));
+  return c;
+}
 vec2 track(vec2 xy,vec2 center,bool stacked){
+  xy=upperLash(xy,center,stacked);
   vec2 q=xy-center;
   float field=1.-smoothstep(23.,43.,abs(q.x));
   field*=stacked?smoothstep(-13.,-4.,q.y)*(1.-smoothstep(10.,19.,q.y)):
@@ -36,10 +58,18 @@ float band(float y,float a,float b,float c,float d){
 }
 // Keep the upper lash anchored. Lift the original iris as a second lash opens beneath it.
 // Coordinates refer to source pixels in the neutral PSD, independent of the atlas packing.
+vec4 lashCoverage(vec4 color,vec4 base){
+  // The upper edge of each cutout is surrounded by transparent atlas padding.
+  // Fill newly exposed skin, retaining the original antialiased silhouette.
+  if(expression.x==0.&&expression.y==0.)return color;
+  color.rgb=mix(vec3(1.,.969,.965),color.rgb,color.a);
+  color.a=max(color.a,base.a);
+  return color;
+}
 vec4 changingEye(){
   if(phase<=0.){
     vec2 rest=track(art,vec2(581.,461.),false);
-    return texture2D(atlas,(normalMap*vec3(rest,1.)).xy);
+    return lashCoverage(texture2D(atlas,(normalMap*vec3(rest,1.)).xy),texture2D(atlas,st));
   }
   float lift=smoothstep(0.,.80,phase);
   float openEye=smoothstep(.13,.94,phase);
@@ -86,7 +116,7 @@ vec4 changingEye(){
   float fleck=1.-smoothstep(.7,1.7,length(q-vec2(upper?-6.:4.,1.2)));
   c.rgb+=vec3(.36,.085,.048)*halo*shine*(.55+peak);
   c.rgb=mix(c.rgb,vec3(1.,.964,.91),clamp((spot+.68*fleck)*shine*(.92+peak*.24),0.,1.));
-  if(phase>=1.)return c;
+  if(phase>=1.)return lashCoverage(c,texture2D(atlas,(splitMap*vec3(art,1.)).xy));
   vec4 orig=texture2D(atlas,(normalMap*vec3(single,1.)).xy);
   float lower=smoothstep(rim-1.,start+1.,y);
   vec4 base=texture2D(atlas,(normalMap*vec3(art,1.)).xy);
@@ -125,6 +155,8 @@ void main(){
   }
   if(part==1.||part==3.){
     vec4 eye=changingEye();
+    float height=mix(461.,art.y<471.?445.:490.,phase);
+    eye=shadeIris(eye,art-vec2(581.,height));
     gl_FragColor=vec4(eye.rgb*eye.a,eye.a);
     return;
   }
@@ -165,6 +197,17 @@ void main(){
       alpha=sweep*mix(sides,1.,atRest);
     }
     if(lid){
+      // The cat pose lifts the centre of the closed lash, unlike the sleeping arc.
+      // Ease into the bend only as the lids finish closing.
+      float smile=expression.w*smoothstep(.69,.995,opacity);
+      float u=(q.x-(fixedEye?10.:-5.))/(stack?41.:50.);
+      float arch=clamp(1.-u*u,0.,1.);
+      float tip=smoothstep(.64,1.,abs(u))*(1.-smoothstep(1.,1.26,abs(u)));
+      float bandY=stack?smoothstep(-17.,-5.,q.y)*(1.-smoothstep(11.,22.,q.y)):
+        smoothstep(-39.,-11.,q.y)*(1.-smoothstep(15.,51.,q.y));
+      // Sample skin below the curved lash without leaving the closed-lid cutout.
+      float lift=bandY*((stack?14.:25.)*arch-(stack?4.:6.)*tip);
+      coord+=delta*vec2(0.,smile*(stack?lift:min(lift,max(0.,29.-q.y))));
       // Feather the painted skin into the original fringe without fading the lash itself.
       float edgeL=fixedEye?704.:511.,edgeR=fixedEye?835.:649.;
       float sides=smoothstep(edgeL,edgeL+16.,art.x)*(1.-smoothstep(edgeR-16.,edgeR,art.x));
@@ -175,6 +218,7 @@ void main(){
     }
   }
   vec4 c=texture2D(atlas,coord);
+  if(part==2.)c=shadeIris(lashCoverage(c,texture2D(atlas,st)),art-vec2(753.,470.));
   gl_FragColor=vec4(c.rgb*c.a,c.a)*alpha;
 }`;
 async function start(){
@@ -216,7 +260,7 @@ async function start(){
   gl.useProgram(program);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   const u=name=>gl.getUniformLocation(program,name),scale=u('scale'),center=u('center'),opacity=u('opacity');
   const pos=gl.getAttribLocation(program,'pos'),uv=gl.getAttribLocation(program,'uv'),rest=gl.getAttribLocation(program,'rest');
-  const part=u('part'),gaze=u('gaze'),delta=u('delta');
+  const expression=u('expression'),part=u('part'),gaze=u('gaze'),delta=u('delta');
   for(const loc of [pos,uv,rest])gl.enableVertexAttribArray(loc);
   const textures=await Promise.all([...files.Textures,files.sheet||"cast.png"].map(async file=>{
     const im=new Image();im.src=file;await im.decode();
@@ -305,6 +349,7 @@ async function start(){
     const s=zoom?Math.min(w/850,h/860):Math.min(w/(ci.CanvasWidth+50+scene.wide*1100),h/(ci.CanvasHeight+72+scene.wide*362));
     gl.uniform2f(scale,2*s*units/w,2*s*units/h);
     gl.uniform2f(center,zoom?(666-ci.CanvasOriginX)/units:scene.wide*29/units,zoom?(ci.CanvasOriginY-403)/units:(h/s-ci.CanvasHeight+36)/(2*units));
+    gl.uniform4fv(expression,scene.expression);
     gl.uniform2f(gaze,p.values[gazeX],p.values[gazeY]);
     {
       attachments(cast.behind);

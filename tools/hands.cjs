@@ -1,11 +1,11 @@
-// Matched close-ups of the live mesh. Supply the locally built v08 page
+// Matched close-ups of the live mesh. Supply the locally built v09 page
 // in the same environment variable as the paired recording.
 const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const fs=require('node:fs'),path=require('node:path');
 const {output}=require('../production/preview/build-offline.cjs');
 async function capture(){
-  if(!process.env.TLIPOCA_V08_HTML)throw Error('Set TLIPOCA_V08_HTML to a v08 offline preview');
+  if(!process.env.TLIPOCA_V09_HTML)throw Error('Set TLIPOCA_V09_HTML to a v09 offline preview');
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
   try{
     const page=await browser.newPage({viewport:{width:1140,height:900},deviceScaleFactor:2,offline:true});
@@ -15,7 +15,7 @@ async function capture(){
       const frame=document.createElement('iframe');
       frame.style.cssText='position:absolute;left:-1200px;width:1140px;height:900px';
       frame.srcdoc=html;document.body.append(frame);
-    },fs.readFileSync(process.env.TLIPOCA_V08_HTML,'utf8'));
+    },fs.readFileSync(process.env.TLIPOCA_V09_HTML,'utf8'));
     await page.waitForFunction(()=>document.querySelector('iframe').contentWindow.tlipoca);
     const image=await page.evaluate(()=>{
       const poses=[['Reach',1004,773],['Vow',735,995],['Grab',333,915],['Cuddle',618,1053]];
@@ -29,7 +29,7 @@ async function capture(){
         c.style.cssText='width:810px;height:1064px';p.stop();
         const y=54+260*j;
         g.fillStyle=j?'#ffc7cb':'#d6d1db';g.font='bold 24px sans-serif';
-        g.fillText(j?'v09':'v08',47,y+130);
+        g.fillText(j?'v10':'v09',47,y+130);
         for(const [i,[id,x,y0]] of poses.entries()){
           const x0=94+276*i;
           p.sample(0);

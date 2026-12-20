@@ -13,7 +13,7 @@ async function gallery(){
     await page.waitForFunction(()=>window.tlipoca);
     await page.evaluate(()=>{
       const {player}=tlipoca;
-      player.stop();player.sample(1.75,'Cuddle',2.4);player.pause(false);
+      player.stop();player.sample(3.6,'Happy',3.6);player.pause(false);
     });
     await page.screenshot({path:path.join(dir,'Tlipoca.png'),scale:'css'});
     const image=await page.evaluate(()=>{
@@ -52,11 +52,11 @@ async function gallery(){
       dst.width=1440;dst.height=1760;
       c.style.cssText='width:640px;height:640px';
       const choose=(id,v)=>document.querySelector('[data-id="'+id+'"] button[value="'+v+'"]').click();
-      choose('zoom',1);
+      // Match framing and wardrobe across expressions. Reactions.jpg shows the variants.
+      choose('zoom',1);choose('ParamOutfit',0);choose('ParamEyeMode',0);
       g.fillStyle='#24222b';g.fillRect(0,0,dst.width,dst.height);
       for(const [n,id] of [...Object.keys(reactions),''].entries()){
         const x=n%4*360,y=Math.floor(n/4)*352;
-        choose('ParamOutfit',n%2);choose('ParamEyeMode',(n>>1)%2);
         player.sample(1.8,id,2.24);
         g.drawImage(c,c.width*.185,c.height*.305,c.width*.63,c.height*.54,x+2,y+2,356,305);
         g.fillStyle='#fae9e7';g.font='500 22px Microsoft YaHei';g.textAlign='center';

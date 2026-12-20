@@ -6,8 +6,8 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {build,output}=require('../production/preview/build-offline.cjs');
 // Optional paired close-up. Supply an offline page built at the previous revision.
-const compare=process.env.TLIPOCA_V08_HTML;
-const file=path.join(__dirname,'../production/preview',compare?'Gestures-v08-v09.mp4':'Tlipoca-v09.mp4');
+const compare=process.env.TLIPOCA_V09_HTML;
+const file=path.join(__dirname,'../production/preview',compare?'Expressions-v09-v10.mp4':'Tlipoca-v10.mp4');
 async function record(){
   build();
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
@@ -51,24 +51,29 @@ async function record(){
         before.tlipoca.player.stop();
         src.style.cssText=old.style.cssText='width:544px;height:724px';
       }
-      const panels=before?['Reach','Grab','Cuddle']:['Shy','Reap','Moved','Happy','Victory','Dismay'];
+      const panels=before?['Happy','Sulky','Grab']:['Happy','Shy','Sulky','Reach','Dismay','Spin'];
       const bg=ctx.createLinearGradient(0,0,1080,720);
       bg.addColorStop(0,'#b2a7b1');bg.addColorStop(1,'#746e84');
       const durations={};
       for(const [id,[ref]] of Object.entries(tlipocaFiles.Motions))
         durations[id]=(await (await fetch(ref.File)).json()).Meta.Duration;
+      const previous={};
+      if(before)for(const id of panels){
+        const [ref]=before.tlipocaFiles.Motions[id];
+        previous[id]=(await (await before.fetch(ref.File)).json()).Meta.Duration;
+      }
       const counts=panels.map(id=>Math.round(durations[id]*60)+18);
       // Record the real live hand-off while switching grips and reaching for the companion.
       panels.push('Hold');counts.push(900);
-      const transition=new Map([[0,'Cuddle'],[155,'Shy'],[236,'Grab'],[318,'Dismay'],
-        [392,'Vow'],[493,'Butterfly'],[595,'Reach'],[698,'Cuddle']]);
+      const transition=new Map([[0,'Cuddle'],[155,'Happy'],[236,'Grab'],[318,'Dismay'],
+        [392,'Vow'],[493,'Shy'],[595,'Reach'],[698,'Cuddle']]);
       const total=counts.reduce((sum,n)=>sum+n,0);
       let frame=0;
       for(const [pair,id] of panels.entries())for(let n=0;n<counts[pair];n++,frame++){
         const t=frame/60,at=n/60;
         ctx.fillStyle=bg;ctx.fillRect(0,0,1080,800);
         ctx.fillStyle='#24222b';ctx.fillRect(0,720,1080,80);
-        p.values[mode]=Number(!before&&[1,3,6,8].includes(pair));
+        p.values[mode]=Number(!before&&[1,3,5].includes(pair));
         if(id==='Hold')for(const view of before?[before,window]:[window]){
           const actor=view.tlipoca.player;
           if(!n){
@@ -83,14 +88,15 @@ async function record(){
           if(before){
             const c=i?src:old;
             const actor=i?player:before.tlipoca.player;
-            if(id!=='Hold')actor.sample(t,time<length?id:'',time,1/60);
+            // Keep both clocks at real speed so the added dwell time is visible.
+            if(id!=='Hold')actor.sample(t,time<(i?length:previous[id])?id:'',time,1/60);
             const unit=Math.min(c.width/1402,c.height/1842);
             ctx.save();ctx.beginPath();ctx.rect(i*540,0,540,720);ctx.clip();
             ctx.drawImage(c,c.width/2-622*unit,c.height-1656*unit,1242*unit,1656*unit,540*i,0,540,720);
             ctx.restore();
             ctx.textAlign='center';ctx.textBaseline='middle';
             ctx.font='600 27px Microsoft YaHei';ctx.fillStyle=i?'#ffced1':'#e1dde4';
-            ctx.fillText((i?'v09':'v08')+'   /   '+(id==='Hold'?'连续换动作':reactions[id].label),270+i*540,760);
+            ctx.fillText((i?'v10':'v09')+'   /   '+(id==='Hold'?'连续换动作':reactions[id].label),270+i*540,760);
             return;
           }
           p.values[outfit]=i;
