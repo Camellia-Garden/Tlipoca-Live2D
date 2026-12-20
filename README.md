@@ -1,8 +1,8 @@
 # Tlipoca Live2D
 
-《犹格索托斯的庭院》特莉波卡的非官方 Live2D 半身模型。女仆装与死神装、双眼与三眼可独立切换。网页预览包含循环待机、3 个基础动作和 20 组小幽灵联动。
+《犹格索托斯的庭院》特莉波卡的非官方 Live2D 半身模型。女仆装与死神装、双眼与三眼可独立切换。网页预览包含循环待机、3 个基础动作和 19 组小幽灵联动。特莉波卡的神态保持克制，喜怒哀乐主要由身边的小幽灵表现。
 
-[女仆装袖摆垂坠与回摆对照](production/preview/Sleeves-v07-v08.mp4) · [20 组互动图鉴](production/preview/Reactions.jpg) · [面部特写](production/preview/Faces.png) · [双衣装连续换动作 · 60 fps](production/preview/Tlipoca-v08.mp4) · [眼型切换特写](production/preview/Tlipoca-v03.mp4)
+[手部近景](production/preview/Hands.png) · [手势与小幽灵前后对照](production/preview/Gestures-v08-v09.mp4) · [19 组互动图鉴](production/preview/Reactions.jpg) · [面部特写](production/preview/Faces.png) · [双衣装连续换动作 · 60 fps](production/preview/Tlipoca-v09.mp4) · [眼型切换特写](production/preview/Tlipoca-v03.mp4)
 
 ![特莉波卡抱着小幽灵](production/preview/Tlipoca.png)
 

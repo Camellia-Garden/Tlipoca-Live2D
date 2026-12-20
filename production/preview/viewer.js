@@ -18,7 +18,7 @@ const fragment=`
 precision highp float;
 varying vec2 st,art;
 uniform sampler2D atlas;
-uniform float opacity,part;
+uniform float opacity,part,contactLine;
 uniform vec2 gaze;
 uniform mat2 delta;
 uniform float phase;
@@ -98,6 +98,11 @@ vec4 changingEye(){
   return vec4(mix(orig.rgb,c.rgb,blend),base.a);
 }
 void main(){
+  if(part== -7.){
+    if(st.y>contactLine||texture2D(atlas,st).a<.35)discard;
+    gl_FragColor=vec4(0.);
+    return;
+  }
   if(part== -6.){
     vec4 prop=texture2D(atlas,st);
     if(prop.a<.025)discard;
@@ -271,7 +276,7 @@ async function start(){
       quad[k*4+1]=(ci.CanvasOriginY-y-Y)/units;
       quad[k*4+2]=(tx+i*tw)/4096;quad[k*4+3]=1-(ty+V*th)/4096;
     }
-    if(rect===regions.book||rect===regions.kitten){
+    if(rect===regions.kitten){
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.ALWAYS);gl.uniform1f(part,-6);
     }
     gl.uniform1f(opacity,a);gl.bufferSubData(gl.ARRAY_BUFFER,0,quad);
@@ -328,12 +333,6 @@ async function start(){
           if(!scene.reaper){attachments(cast.underlay);frontCloth(i,-3)}
         }
       }
-      attachments(()=>{
-        const {x,y,sx,sy,rotation}=scene.spirit;
-        gl.bindTexture(gl.TEXTURE_2D,spiritTexture);
-        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,spiritImage(scene.spirit));
-        quadDraw([0,0,4096,4096],x,y,384*sx,512*sy,rotation,.5,216/640,1);
-      });
       attachments(cast.render);
       // Depth-only mask from the current, deformed shoulder and mantle.
       gl.enable(gl.DEPTH_TEST);gl.colorMask(false,false,false,false);
@@ -342,7 +341,24 @@ async function start(){
       gl.colorMask(true,true,true,true);
       const cx=zoom?666:ci.CanvasOriginX+scene.wide*29;
       const cy=zoom?403:ci.CanvasOriginY-(h/s-ci.CanvasHeight+36)/2;
-      paintArms(scene,s,[cx-w/(2*s),cy-h/(2*s)],program);
+      const origin=[cx-w/(2*s),cy-h/(2*s)];
+      // Keep the companion outside the costume. Only the fingertips at
+      // contact may overlap its lower contour. Preserve cuff depth elsewhere.
+      paintArms(scene,s,origin,program,false);
+      for(const loc of [pos,uv,rest])gl.enableVertexAttribArray(loc);
+      attachments(()=>{
+        const {x,y,sx,sy,rotation,contact}=scene.spirit;
+        gl.bindTexture(gl.TEXTURE_2D,spiritTexture);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,spiritImage(scene.spirit));
+        const spirit=()=>quadDraw([0,0,4096,4096],x,y,384*sx,512*sy,rotation,.5,216/640,1);
+        spirit();
+        gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.ALWAYS);gl.depthRange(0,0);
+        gl.colorMask(false,false,false,false);
+        gl.uniform1f(part,-7);gl.uniform1f(u('contactLine'),contact);
+        spirit();
+        gl.depthRange(0,1);gl.colorMask(true,true,true,true);
+      });
+      paintArms(scene,s,origin,program,true);
       for(const loc of [pos,uv,rest])gl.enableVertexAttribArray(loc);
     }
     function frontCloth(i,kind){

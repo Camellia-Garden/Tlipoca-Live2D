@@ -1,7 +1,7 @@
 {
   "Shy": {
     "label": "害羞",
-    "mouth": "worry",
+    "mouth": "still",
     "ghost": "shyGhost",
     "gesture": "shy",
     "onset": 1.48,
@@ -9,15 +9,15 @@
   },
   "Happy": {
     "label": "抱黑猫",
-    "mouth": "smile",
-    "ghost": "normal",
+    "mouth": "still",
+    "ghost": "content",
     "gesture": "cat",
     "onset": 1.66,
     "release": 1.58
   },
   "Vow": {
     "label": "抚胸",
-    "mouth": "tiny",
+    "mouth": "still",
     "ghost": "normal",
     "gesture": "vow",
     "onset": 1.39,
@@ -25,7 +25,7 @@
   },
   "Grab": {
     "label": "提尾巴",
-    "mouth": "worry",
+    "mouth": "still",
     "ghost": "surprised",
     "gesture": "grip",
     "onset": 1.83,
@@ -33,11 +33,11 @@
   },
   "Pinch": {
     "label": "捏尾巴",
-    "mouth": "pout",
+    "mouth": "still",
     "ghost": "squint",
-    "gesture": "grip",
-    "onset": 1.83,
-    "release": 1.69
+    "gesture": "pinch",
+    "onset": 1.76,
+    "release": 1.65
   },
   "Dismay": {
     "label": "无语",
@@ -49,7 +49,7 @@
   },
   "Cuddle": {
     "label": "抱紧",
-    "mouth": "smile",
+    "mouth": "still",
     "ghost": "content",
     "gesture": "hug",
     "onset": 1.66,
@@ -65,7 +65,7 @@
   },
   "Sulky": {
     "label": "气鼓鼓",
-    "mouth": "pout",
+    "mouth": "tiny",
     "ghost": "puffed",
     "gesture": "hug",
     "onset": 1.66,
@@ -73,11 +73,11 @@
   },
   "Amazed": {
     "label": "星星眼",
-    "mouth": "round",
+    "mouth": "tiny",
     "ghost": "shine",
     "gesture": "",
-    "onset": 0.55,
-    "release": 0.93
+    "onset": 0.78,
+    "release": 1.08
   },
   "Reap": {
     "label": "执镰",
@@ -89,7 +89,7 @@
   },
   "Butterfly": {
     "label": "捧脸",
-    "mouth": "round",
+    "mouth": "tiny",
     "ghost": "shine",
     "gesture": "palms",
     "onset": 1.59,
@@ -97,19 +97,19 @@
   },
   "Nervous": {
     "label": "紧张",
-    "mouth": "worry",
+    "mouth": "still",
     "ghost": "nervous",
     "gesture": "",
-    "onset": 0.55,
-    "release": 0.93
+    "onset": 0.78,
+    "release": 1.08
   },
   "Victory": {
     "label": "得意",
-    "mouth": "smile",
-    "ghost": "shine",
+    "mouth": "still",
+    "ghost": "proud",
     "gesture": "",
-    "onset": 1.04,
-    "release": 0.93
+    "onset": 1.12,
+    "release": 1.08
   },
   "Sleep": {
     "label": "打盹",
@@ -121,31 +121,23 @@
   },
   "Dream": {
     "label": "贴贴",
-    "mouth": "smile",
+    "mouth": "still",
     "ghost": "content",
     "gesture": "hug",
     "onset": 1.72,
     "release": 1.62
   },
   "Moved": {
-    "label": "喜极而泣",
-    "mouth": "laugh",
-    "ghost": "shyGhost",
+    "label": "泪汪汪",
+    "mouth": "still",
+    "ghost": "teary",
     "gesture": "shy",
     "onset": 1.48,
     "release": 1.42
   },
-  "Read": {
-    "label": "读书",
-    "mouth": "tiny",
-    "ghost": "dozy",
-    "gesture": "book",
-    "onset": 1.78,
-    "release": 1.67
-  },
   "Fluster": {
     "label": "慌张",
-    "mouth": "worry",
+    "mouth": "still",
     "ghost": "surprised",
     "gesture": "shy",
     "onset": 1.48,
@@ -153,7 +145,7 @@
   },
   "Reach": {
     "label": "招手",
-    "mouth": "smile",
+    "mouth": "still",
     "ghost": "shyGhost",
     "gesture": "wave",
     "onset": 1.41,

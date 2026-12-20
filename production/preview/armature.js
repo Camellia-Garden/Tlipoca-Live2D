@@ -34,12 +34,20 @@ export function loadArms(g){
     const tracksAt=samples.map(v=>({...v,clip:tracks.get(v.gesture)}));
     const rotations=[],positions=[],matrices=new Float32Array(16*bones.length);
     const sign=side?1:-1;
+    // Clear the hand already resting on the chest. Swing the free arm
+    // out at the shoulder only during the transfer to a two-hand grip.
+    const chest=tracksAt.reduce((v,p)=>v+(p.gesture==='vow'?p.mix*p.u:0),0);
+    const lift=tracksAt.reduce((v,p)=>v+(p.gesture&&p.gesture!=='vow'&&p.gesture!=='wave'?p.mix*p.u:0),0);
+    const lowering=tracksAt.reduce((v,p)=>v+(!p.gesture||p.gesture==='cuff'?p.mix:0),0);
+    const pole=tracksAt.reduce((v,p)=>v+(p.gesture==='blade'?p.mix*p.u:0),0);
+    const arcOut=side===0?-.18*chest*lift:(.34*chest+.23*pole)*lowering**3;
+    const turn=side===0?[0,Math.sin(arcOut),0,Math.cos(arcOut)]:[0,0,Math.sin(arcOut),Math.cos(arcOut)];
     const swing=Math.sin(2.31*time+side*.47)+.37*Math.sin(3.76*time-.6);
     for(const {node,rotation,translation,index:i} of bones){
       const sum=[0,0,0,0],delta=[0,0,0];
       // Blend from the shoulder out to the fingertips. Never offset a
       // world-space endpoint separately from its parent joint.
-      const delay=i===0?0:i>=10?1:i===9 ? .74 : .41;
+      const delay=i===0?0:i>=10?1:i===9 ? .78 : i===1 ? .47 : .47*(i-1)/8;
       for(const {gesture,clip,u,mix:base,trail=base,returning} of tracksAt){
         const mix=base+(trail-base)*delay;
         const posTrack=clip?.get('translation'+node);
@@ -51,15 +59,26 @@ export function loadArms(g){
         const arc=Math.sin(Math.PI*u);
         if(active&&i<=9){
           const joint=i===0?0:i===1||i===9?1:(i-1)/8;
-          const waveAngle=wave?u*(i===9 ? .13 : .057*joint)*Math.sin(6.4*time-(i===9 ? .52 : 0)):0;
+          const beat=5.62*time+.34*Math.sin(2.1*time);
+          const waveAngle=wave?u*(i===9 ? .115 : .052*joint)*Math.sin(beat-(i===9 ? .65 : 0)):0;
           const sway=(i===9 ? .019 : i===0 ? .008 : .009*joint)*swing*u;
           const flick=sign*arc*(.025-.077*(returning||0))*(i===9?1:i===0 ? .25 : -joint*.35);
-          const a=waveAngle+sway+flick;
+          // A softer return traces the outside of the lift. Lead with
+          // the elbow and let the wrist roll back as the hand settles.
+          const outside=sign*arc*(.008+.031*(returning||0));
+          const a=waveAngle+sway+flick+(i===0?outside:i===9?-.6*outside:0);
           q=product(q,[0,0,Math.sin(a),Math.cos(a)]);
+        }
+        if(active&&i>=10){
+          const finger=Math.floor((i-10)/3);
+          const relaxed=.009*u*Math.sin(2.5*time-.4*finger+side);
+          const flex=relaxed+arc*(.035+.006*finger)*(1-1.48*(returning||0));
+          q=product(q,[Math.sin(flex),0,0,Math.cos(flex)]);
         }
         for(let j=0;j<4;j++)sum[j]+=q[j]*mix;
       }
-      const len=Math.hypot(...sum),q=sum.map(x=>x/len);
+      const len=Math.hypot(...sum),local=sum.map(x=>x/len);
+      const q=i===0&&arcOut?product(turn,local):local;
       const parent=bones[i].parent;
       const pos=positions[i]=parent<0?delta:add(positions[parent],rotate(rotations[parent],delta));
       const world=rotations[i]=parent<0?q:product(rotations[parent],q);
@@ -104,7 +123,7 @@ function clothSpring(omega,zeta,limit){
   };
 }
 export function maidSleeves(){
-  const tracks=[0,1].map(()=>({fold:clothSpring(18,.59,42),rim:clothSpring(9.4,.40,72)}));
+  const tracks=[0,1].map(()=>({fold:clothSpring(15.8,.54,42),rim:clothSpring(9.4,.40,72),lace:clothSpring(7.6,.48,79)}));
   let prevTime;
   return (scene,dt,seek=false)=>{
     const advance=seek||prevTime===undefined||scene.time<prevTime?0:dt;
@@ -119,7 +138,9 @@ export function maidSleeves(){
       const wrist=anchor(9),elbow=anchor(1);
       const mid=wrist.map((v,i)=>.51*v+.49*elbow[i]);
       if(!track.state||seek||scene.time!==prevTime){
-        track.state={fold:track.fold(mid,advance),rim:track.rim(wrist,advance),
+        // The loose trim responds to turning the forearm as well as lifting it.
+        const tip=wrist.map((v,i)=>v+.21*(v-elbow[i]));
+        track.state={fold:track.fold(mid,advance),rim:track.rim(wrist,advance),lace:track.lace(tip,advance),
           axis:wrist.map((v,i)=>(v-elbow[i])/398)};
       }
       arm.cloth=track.state;
@@ -140,7 +161,7 @@ export function armPainter(gl,rig){
   precision highp float;
   attribute vec3 point,normal,fall,fallNormal;
   uniform float drape,reaper,material,drag;
-  uniform vec3 foldLag,rimLag,axis;
+  uniform vec3 foldLag,rimLag,laceLag,axis;
   attribute vec2 tex;
   attribute vec4 joint,weight;
   uniform mat4 pose[24];
@@ -204,6 +225,12 @@ export function armPainter(gl,rig){
       // As the two masses turn at different times, the rim rolls around
       // the pinned wrist. Ripples reach the scallops but not the palm.
       vec3 swing=rimLag-foldLag;
+      vec3 flutter=laceLag-rimLag;
+      float tip=smoothstep(-.13,.145,tex.y)*loose;
+      float flutterPhase=sin(tex.x*18.84956+tex.y*4.3);
+      shift+=flutter*tip*(.55+.25*low+.17*flutterPhase);
+      shift+=foldLag*.19*smoothstep(-1.69,-1.03,tex.y)*(1.-cuff)*loose;
+      shift+=axis*(dot(flutter,radial)/185.)*tip*flutterPhase;
       float roll=dot(swing,radial)/140.;
       shift-=axis*roll*pull*.34;
       shift.y+=cuff*pull*(.22*swing.y+5.*pleat)*(1.+low);
@@ -255,9 +282,23 @@ export function armPainter(gl,rig){
       col=mix(vec3(1.,.826,.843),vec3(.68,.115,.185),reaper)*(.86+.105*(1.-silk)+.055*core);
       ink=mix(vec3(.56,.34,.37),vec3(.13,.058,.083),reaper);
     }else if(material==2.){
-      col=mix(vec3(.94,.76,.723),vec3(1.,.961,.95),smoothstep(-.1,.03,d));
-      col-=vec3(.013,.034,.025)*(1.-edge);
-      ink=vec3(.53,.32,.30);
+      // Soft skin shadow, a short flex crease and a faint nail bed.
+      float palm=1.-smoothstep(.0,.44,sin(a));
+      float t=uv.y-2.;
+      float shade=1.-smoothstep(-.18,.26,d);
+      float rim=1.-smoothstep(.11,.63,n.z);
+      col=mix(vec3(1.,.967,.956),vec3(.901,.708,.682),.67*shade+.24*rim);
+      if(uv.y>1.5){
+        float crease=1.-smoothstep(.009,.023,abs(t-.46+.025*cos(a)));
+        col-=vec3(.065,.112,.115)*palm*crease*smoothstep(.3,.81,-sin(a));
+        float nail=1.-smoothstep(.80,1.1,length(vec2((t-.871)*10.,cos(a)*1.49)));
+        col=mix(col,vec3(1.,.825,.819),nail*(1.-palm)*.55);
+        col-=vec3(.0,.029,.025)*smoothstep(.70,.99,t);
+      }else{
+        col-=vec3(.035,.096,.08)*(1.-smoothstep(-.04,.33,uv.y));
+        col-=vec3(.012,.035,.029)*palm*(1.-smoothstep(.025,.067,abs(uv.y-.56+.13*cos(a))));
+      }
+      ink=vec3(.55,.35,.34);
     }else if(material==3.){
       float lip=smoothstep(.038,.11,uv.y);
       vec3 rose=mix(vec3(.57,.32,.37),vec3(1.,.825,.846),lip);
@@ -285,7 +326,7 @@ export function armPainter(gl,rig){
     });
     return {material,buffers,idx:upload(gl.ELEMENT_ARRAY_BUFFER,data(indices)),count:data(indices).length};
   }));
-  return (scene,scale,origin,source)=>{
+  return (scene,scale,origin,source,hands)=>{
     gl.useProgram(program);
     gl.uniform1f(u('reaper'),+scene.reaper);
     gl.uniform2f(u('factor'),2*scale/gl.drawingBufferWidth,-2*scale/gl.drawingBufferHeight);
@@ -294,6 +335,7 @@ export function armPainter(gl,rig){
     for(const [index,r] of scene.arms.entries()){
       gl.uniform3fv(u('foldLag'),r.cloth.fold);
       gl.uniform3fv(u('rimLag'),r.cloth.rim);
+      gl.uniform3fv(u('laceLag'),r.cloth.lace);
       gl.uniform3fv(u('axis'),r.cloth.axis);
       gl.uniform1f(u('drag'),r.drag);
       gl.uniform1f(u('drape'),r.drape);
@@ -301,6 +343,7 @@ export function armPainter(gl,rig){
       gl.uniform2f(u('pivot'),index?830:498,951);
       gl.uniformMatrix4fv(u('pose[0]'),false,r.matrices);
       for(const {material,buffers,idx,count} of meshes[index]){
+        if((material===2)!==hands)continue;
         gl.uniform1f(u('material'),material);
         buffers.forEach(([b,size,type],i)=>{
           gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.vertexAttribPointer(slots[i],size,type,false,0,0);
@@ -310,7 +353,7 @@ export function armPainter(gl,rig){
         gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0);
         if(material<3){
           gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT);
-          gl.uniform1f(u('stroke'),material===2?2.55:3.45);
+          gl.uniform1f(u('stroke'),material===2?2.22:3.45);
           gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0);
         }
       }

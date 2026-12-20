@@ -22,7 +22,7 @@ async function gallery(){
         ['Cuddle','Spin','Sulky','Dream','Happy'],
         ['Grab','Pinch','Dismay','Nervous','Fluster'],
         ['Shy','Moved','Butterfly','Amazed','Victory'],
-        ['Vow','Reach','Reap','Read','Sleep']
+        ['Vow','Reach','Reap','Sleep','']
       ];
       const canvas=document.querySelector('canvas');
       canvas.style.cssText='width:380px;height:506px';
@@ -40,9 +40,9 @@ async function gallery(){
         g.fillStyle=bg;g.fillRect(x+1,y,338,450);
         g.drawImage(canvas,x+1,y,338,450);
         g.fillStyle='#fae9e7';g.font='500 23px Microsoft YaHei';g.textAlign='center';
-        g.fillText(reactions[id].label,x+170,y+482);
+        g.fillText(reactions[id]?.label||'待机',x+170,y+482);
       }
-      if(new Set(rows.flat()).size!==Object.keys(reactions).length)throw Error('Incomplete gallery');
+      if(new Set(rows.flat().filter(Boolean)).size!==Object.keys(reactions).length)throw Error('Incomplete gallery');
       return sheet.toDataURL('image/jpeg',.95).split(',')[1];
     });
     fs.writeFileSync(path.join(dir,'Reactions.jpg'),Buffer.from(image,'base64'));
@@ -54,13 +54,13 @@ async function gallery(){
       const choose=(id,v)=>document.querySelector('[data-id="'+id+'"] button[value="'+v+'"]').click();
       choose('zoom',1);
       g.fillStyle='#24222b';g.fillRect(0,0,dst.width,dst.height);
-      for(const [n,id] of Object.keys(reactions).entries()){
+      for(const [n,id] of [...Object.keys(reactions),''].entries()){
         const x=n%4*360,y=Math.floor(n/4)*352;
         choose('ParamOutfit',n%2);choose('ParamEyeMode',(n>>1)%2);
         player.sample(1.8,id,2.24);
         g.drawImage(c,c.width*.185,c.height*.305,c.width*.63,c.height*.54,x+2,y+2,356,305);
         g.fillStyle='#fae9e7';g.font='500 22px Microsoft YaHei';g.textAlign='center';
-        g.fillText(reactions[id].label,x+180,y+337);
+        g.fillText(reactions[id]?.label||'待机',x+180,y+337);
       }
       return dst.toDataURL('image/png').split(',')[1];
     });

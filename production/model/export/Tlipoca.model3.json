@@ -154,13 +154,6 @@
           "FadeOutTime": 0.32
         }
       ],
-      "Read": [
-        {
-          "File": "motions/Read.motion3.json",
-          "FadeInTime": 0.18,
-          "FadeOutTime": 0.32
-        }
-      ],
       "Fluster": [
         {
           "File": "motions/Fluster.motion3.json",

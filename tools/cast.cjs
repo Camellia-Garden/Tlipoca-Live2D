@@ -51,23 +51,6 @@ function extras(){
     g.globalCompositeOperation='destination-in';
     const a=g.createLinearGradient(0,26,0,64);a.addColorStop(0,'#0000');a.addColorStop(1,'#000');g.fillStyle=a;g.fillRect(0,0,560,786);
   });
-  art('book',640,374,(p,g)=>{
-    p('M9 65 L275 26 L321 88 L380 22 L631 68 L614 349 L352 330 Q318 366 284 333 L19 344Z','#582231','#311f2c',9);
-    p('M17 52 Q179 -14 319 66 Q450 -8 624 51 L605 325 Q454 282 320 330 Q151 283 29 321Z','#dbbc99','#765044',5);
-    for(const mirror of [0,1]){
-      g.save();
-      if(mirror){g.translate(640,0);g.scale(-1,1)}
-      p('M27 33 Q177 -12 319 63 L320 313 Q201 256 39 297Z','#ffefd8','#a67d66',4);
-      p('M51 52 Q171 16 295 74 L295 277 Q194 238 63 269Z',null,'#bd9879',2);
-      p('M169 55 Q179 85 206 82 Q182 94 178 122 Q167 97 142 90 Q168 86 169 55Z','#b36d5b');
-      for(let i=0;i<7;i++){
-        const y=124+i*18;
-        p('M85 '+y+' q86 -14 '+(i%3===0?148:187)+' '+(i%3===0?3:10),null,'#b3947e',4);
-      }
-      g.restore();
-    }
-    p('M322 70 L321 321 L348 360 L358 343 L376 349 L338 311 L339 66Z','#ad4550');
-  });
   art('alarm',130,132,p=>{
     p('M7 27 Q54 56 71 5 Q78 50 120 35 Q84 61 109 95 Q65 70 47 122 Q48 77 9 85 Q43 62 7 27Z','#fff0bc','#825e65',4);
   });
@@ -98,14 +81,11 @@ function extras(){
     }
     p('M73 46 Q76 39 79 46 L77 90 H75Z','#42291d');
   });
-  for(const [name,d] of Object.entries({
-    smile:'M13 24 Q25 30 33 29 M40 29 Q54 28 61 22',worry:'M18 29 Q24 24 30 28 T42 27 T55 28',
-    round:'M26 25 C26 13 48 13 48 25 C48 37 26 37 26 25Z',tiny:'M31 24 Q38 20 43 26 Q38 29 31 24Z',
-    pout:'M25 24 Q32 20 37 24 Q44 29 49 24',laugh:'M16 19 Q36 26 57 18 Q53 43 37 43 Q20 41 16 19Z'
-  }))art(name,74,52,(p,g)=>{
-    const a=g.createRadialGradient(37,26,12,37,26,21);a.addColorStop(0,'#fff7f5');a.addColorStop(1,'#fff7f500');g.fillStyle=a;g.fillRect(0,0,74,52);
-    p(d,['round','tiny','laugh'].includes(name)?'#cb716e':null,'#814842',1.9);
-    if(name==='laugh')p('M24 33 Q39 27 49 34 Q36 47 24 33Z','#f49a93');
+  art('tiny',74,52,(p,g)=>{
+    const a=g.createRadialGradient(37,26,12,37,26,21);
+    a.addColorStop(0,'#fff7f5');a.addColorStop(1,'#fff7f500');
+    g.fillStyle=a;g.fillRect(0,0,74,52);
+    p('M31 24 Q38 20 43 26 Q38 29 31 24Z','#cb716e','#814842',1.9);
   });
 }
 async function assemble(){

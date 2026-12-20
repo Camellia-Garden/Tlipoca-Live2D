@@ -42,9 +42,27 @@ function profile(side){
       raisedWidth:Math.max(...flat)-Math.min(...flat)};
   }
 }
+// The last phalanx has no child joint. Sample the actual end ring of
+// each digit in bind space, then transform it with the last skin matrix.
+const endRings=rig.g.meshes.map(mesh=>{
+  const attr=mesh.primitives.find(p=>p.material===2).attributes;
+  const uv=rig.data(attr.TEXCOORD_0),xyz=rig.data(attr.POSITION),bones=rig.data(attr.JOINTS_0);
+  const tips=[];
+  for(let i=0;i<uv.length/2;i++)if(uv[i*2+1]===3&&uv[i*2]===0){
+    tips.push([16*bones[i*4],...xyz.slice(i*3,i*3+3)]);
+  }
+  assert.equal(tips.length,5);
+  return tips;
+});
+function fingers(arm,side){
+  const m=arm.matrices;
+  return endRings[side].map(([b,x,y,z])=>[0,1,2].map(k=>
+    x*m[b+k]+y*m[b+k+4]+z*m[b+k+8]+m[b+k+12]));
+}
 function handGap(l,r){
   let min=Infinity;
-  for(const a of l.positions.slice(9))for(const b of r.positions.slice(9))
+  const left=l.positions.slice(9).concat(fingers(l,0)),right=r.positions.slice(9).concat(fingers(r,1));
+  for(const a of left)for(const b of right)
     min=Math.min(min,Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])*1000);
   return min;
 }
@@ -57,7 +75,7 @@ function inspect(){
   }
   assert(overlap>92&&overlap<143);
   console.log({profile:left.widths,raised:left.raisedWidth,overlap});
-  for(const id of ['maidUpper','maidBell','reaperUpper','reaperBell','knuckles','surprised','shyGhost','puffed','dizzy','squint'])
+  for(const id of ['maidUpper','maidBell','reaperUpper','reaperBell','knuckles','book','smile','pout','laugh','surprised','shyGhost','puffed','dizzy','squint'])
     assert(!parts[id],id+' obsolete sprite');
   for(const mesh of rig.g.meshes){
     const {attributes,indices}=mesh.primitives[0];
@@ -102,7 +120,7 @@ function inspect(){
         const [tx,ty]=p.tail,c=Math.cos(p.rotation),s=Math.sin(p.rotation);
         const tail=[p.x+tx*c*p.sx-ty*s*p.sy,p.y+ty*c*p.sy+tx*s*p.sx];
         assert(Math.abs(tx)<182&&ty<333&&ty>0,label+' tail outside surface '+p.tail);
-        if(gesture==='grip'&&amount===1)assert(dist(tail,[l.gx+9,l.gy+4])<.001,label+' loose grip');
+        if(['grip','pinch','cuff'].includes(gesture)&&amount===1)assert(dist(tail,[l.gx+9,l.gy+4])<.001,label+' loose grip');
         const head=[p.x,p.y];
         if(previous){
           const step=Math.max(...arms.map((arm,j)=>span(arm,previous.arms[j])));
@@ -135,7 +153,7 @@ function inspectHandoffs(){
     scene=cast.prepare(cue);
     update(scene,dt,cue.seek);
     for(const {cloth} of scene.arms){
-      assert(Math.hypot(...cloth.rim)<=72&&Math.hypot(...cloth.fold)<=42);
+      assert(Math.hypot(...cloth.rim)<=72&&Math.hypot(...cloth.fold)<=42&&Math.hypot(...cloth.lace)<=79);
       assert(Math.abs(Math.hypot(...cloth.axis)-1)<.00001);
     }
   },reactions);
@@ -146,7 +164,7 @@ function inspectHandoffs(){
     pairs++;
     player.sample(0,from,2.3);
     player.play(to);
-    for(let i=0;i<=80;i++){
+    for(let i=0;i<=90;i++){
       frames++;
       player.tick(i*1000/60);
       const {arms,spirit:p}=scene,[l,r]=arms;
@@ -156,6 +174,8 @@ function inspectHandoffs(){
       measure('minHandGap',handGap(l,r),true);
       measure('minWristGap',r.wx-l.wx,true);
       if(i){
+        const tips=arms.flatMap(fingers),old=previous.arms.flatMap(fingers);
+        measure('fingerStep',1000*Math.max(...tips.map((p,i)=>dist(p,old[i]))));
         measure('wristStep',Math.max(...arms.map((a,j)=>span(a,previous.arms[j]))));
         measure('ghostStep',Math.hypot(p.x-previous.p.x,p.y-previous.p.y));
         measure('rimStep',Math.max(...arms.map((a,j)=>dist(a.cloth.rim,previous.arms[j].cloth.rim))));

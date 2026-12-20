@@ -113,8 +113,9 @@ export function createCast(model,regions,reactions,emit,rig){
     const dir=bone.dir,side=dir<0?0:1;
     const parts=samples.map(({name,amount,mix,trail,returning})=>{
       const gesture=reactions[name]?.gesture;
-      const lead=['hug','grip','cat'].includes(gesture)?-dir:dir;
-      const u=gesture?amount+.063*lead*Math.sin(Math.PI*amount)*(1-1.65*(returning||0)):0;
+      const lead=['hug','grip','pinch','cat'].includes(gesture)?-dir:dir;
+      const split=gesture==='blade' ? .029:gesture==='hug' ? .072:.054;
+      const u=gesture?amount+split*lead*Math.sin(Math.PI*amount)*(1-1.65*(returning||0)):0;
       return {gesture,u,mix,trail,returning};
     });
     const a=parts.reduce((v,p)=>v+p.u*p.mix,0);
@@ -172,13 +173,8 @@ export function createCast(model,regions,reactions,emit,rig){
   }
   function props(body,gesture,a,weight){
     const {arms,time:t}=scene,bob=Math.sin(t*3.4);
-    const prop=(gesture==='book'?smooth((a-.68)/.275):smooth((a-.38)/.34))*smooth((weight-.35)/.55);
+    const prop=smooth((a-.38)/.34)*smooth((weight-.35)/.55);
     if(gesture==='cat')body('kitten',(arms[0].wx+arms[1].wx)/2-8,arms[1].wy-98,335,prop,-.08+.025*bob);
-    if(gesture==='book'){
-      const [left,right]=arms;
-      const angle=Math.atan2(right.wy-left.wy,right.wx-left.wx);
-      body('book',(left.wx+right.wx)/2,(left.wy+right.wy)/2-112,654,prop,angle+.011*bob);
-    }
     if(gesture==='blade')scythe(body,a,false,weight);
 
   }
@@ -204,25 +200,17 @@ export function createCast(model,regions,reactions,emit,rig){
     const face=head(),body=shoulder(),{x:gx,y:gy}=scene.spirit;
     const t=scene.time,sin=Math.sin;
 
+    const parted=scene.layers.reduce((v,p)=>v+(reactions[p.name].mouth==='tiny'?p.amount*p.mix:0),0);
+    if(parted)face('tiny',665,574,77,parted);
     for(const {name,amount:phase,mix:weight} of scene.layers){
       const a=phase*weight;
       const {gesture,ghost}=reactions[name];
       const arrive=smooth(phase)*weight,lift=1-phase,bob=sin(t*3.4);
       const accent=id=>name===id?a:0;
-      const m=reactions[name].mouth;
-      face(m,665,574,m==='smile'?90:77,a);
       if(name==='Dismay'){
         face('shade',669,406,360,.9*a);face('stress',846,305,80,a);
       }
-      if(accent('Moved')){
-        for(const side of [-1,1]){
-          const f=(t*.77+(side>0 ? .5:0))%1;
-          face('tear',665+side*(100+7*f),490+f*70,15,Math.sin(f*Math.PI)*accent('Moved'),-side*.13);
-        }
-      }
       props(body,gesture,phase,weight);
-      if(accent('Sulky'))face('anger',391,360+9*bob,97,accent('Sulky'),-.1);
-      if(accent('Dream'))face('heart',885,500-14*bob,56,accent('Dream'),.18);
       if(name==='Butterfly'){
         const wing=.36+.64*Math.abs(sin(t*7.4));
         face('butterfly',667+lift*190,243-112*lift+5*bob,146*wing,arrive,-.09,.5,.5,95);
@@ -234,6 +222,9 @@ export function createCast(model,regions,reactions,emit,rig){
         }
       }
       const floating=frame(()=>[gx,gy],()=>[gx+1,gy],0,0)();
+      if(accent('Sulky'))floating('anger',-159,-139+7*bob,78,a,-.1);
+      if(accent('Dream'))floating('heart',156,-140-11*bob,60,a,.18);
+      if(accent('Fluster'))floating('alarm',-112,-122+7*bob,92,arrive,.12);
       const shy=ghost==='shyGhost'?scene.spirit.shy*weight:0;
       if(shy)floating('heart',name==='Reach'?67:-112,-163+11*bob,53,shy,-.25);
       if(ghost==='shine'){
@@ -241,16 +232,10 @@ export function createCast(model,regions,reactions,emit,rig){
           const v=.5+.5*sin(5*t+2*i);
           floating('star',[-176,-61,85][i],[-86,-206,-166][i],26+25*v,arrive*(.45+.55*v),.22);
         }
-        if(name==='Victory')for(const dir of [-1,1])face('star',666+dir*246,303+dir*29,53+11*bob,arrive,.1);
-      }
-      if(accent('Fluster')){
-        const intensity=arrive*accent('Fluster');
-        face('alarm',933,319+14*bob,114,intensity,.14);
       }
       if(ghost==='nervous'){
         floating('tear',83,-62+17*bob,32,a,-.27);
         floating('stress',-46,-138,71,a);
-        face('tear',823,470+12*bob,18,.75*a,.08);
       }
     }
   }

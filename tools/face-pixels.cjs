@@ -55,7 +55,7 @@ module.exports=async function facialPixels(){
     for(const action of Object.keys(reactions)){
       player.sample(1.8,action,2.24);
       const {red,brow}=readFace(mode);
-      const closed=['Sleep','Dream'].includes(action);
+      const closed=action==='Sleep';
       red.forEach((value,i)=>{
         if(closed?value>3:value<ref.red[i]*.65)throw Error('Iris '+[action,outfit,mode,i,value,ref.red[i]]);
         if(!closed)minOpenRatio=Math.min(minOpenRatio,value/ref.red[i]);

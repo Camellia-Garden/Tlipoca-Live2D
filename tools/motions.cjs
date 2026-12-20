@@ -95,61 +95,58 @@ write('Look',6.5,{
   nod:shape([0,0],[.9,-3],[2.09,-4],[2.98,8],[4,7],[4.97,-14],[6.5,0]),left:look,right:look
 });
 write('Wink',3.4,{
-  right:blink([.54,.105,1.13,.19],[2.65]),left:blink([2.65]),
-  tilt:shape([0,0],[.92,19],[1.7,18],[2.98,-1],[3.4,0]),
+  right:blink([.55,.10,.40,.17],[2.65]),left:blink([2.65]),
+  tilt:shape([0,0],[.92,6],[1.7,5],[2.98,-1],[3.4,0]),
   lean:shape([0,0],[1.23,3.9],[1.8,3.9],[3.4,0]),
   nod:shape([0,0],[.69,-7],[1.55,5],[3.4,0]),x:()=>0,y:()=>0
 });
-// Portrait pairings. Tone is carried both by the face and by the companion's timing.
+// Keep her expression restrained. Only the companion carries overt emotions.
 // id, label, mouth, ghost, gesture, tilt, lean, pitch, gaze x/y, seconds
 const pairs=[
- ['Shy','害羞','worry','shyGhost','shy',-11,-3,-8,-.53,-.32,4.6],
- ['Happy','抱黑猫','smile','normal','cat',13,3,5,0,-.1,5.4],
- ['Vow','抚胸','tiny','normal','vow',9,3,4,-.55,.18,4.4],
- ['Grab','提尾巴','worry','surprised','grip',-13,-4,2,-.85,-.12,4.8],
- ['Pinch','捏尾巴','pout','squint','grip',-8,-3,-4,-.86,-.18,4.6],
+ ['Shy','害羞','still','shyGhost','shy',-11,-3,-8,-.53,-.32,4.6],
+ ['Happy','抱黑猫','still','content','cat',5,2,-5,-.14,-.55,5.4],
+ ['Vow','抚胸','still','normal','vow',9,3,4,-.55,.18,4.4],
+ ['Grab','提尾巴','still','surprised','grip',-13,-4,2,-.85,-.12,4.8],
+ ['Pinch','捏尾巴','still','squint','pinch',-8,-3,-4,-.86,-.18,4.6],
  ['Dismay','无语','tiny','gloom','cuff',7,1,-8,-.73,-.52,5.2],
- ['Cuddle','抱紧','smile','content','hug',15,4,-8,-.25,-.65,5.6],
+ ['Cuddle','抱紧','still','content','hug',7,2,-6,-.25,-.65,5.6],
  ['Spin','晕乎乎','tiny','dizzy','hug',-17,-4,0,.48,-.6,5.2],
- ['Sulky','气鼓鼓','pout','puffed','hug',-9,-3,-6,-.7,-.31,4.8],
- ['Amazed','星星眼','round','shine','',-15,-5,9,.67,.52,4.2],
+ ['Sulky','气鼓鼓','tiny','puffed','hug',-9,-3,-6,-.7,-.31,4.8],
+ ['Amazed','星星眼','tiny','shine','',-6,-2,4,.67,.52,4.2],
  ['Reap','执镰','tiny','normal','blade',8,4,6,.3,-.1,6],
- ['Butterfly','捧脸','round','shine','palms',-5,1,12,.05,.93,5.8],
- ['Nervous','紧张','worry','nervous','',6,2,-3,.6,.05,4.2],
- ['Victory','得意','smile','shine','',-16,-5,9,-.15,.41,4.6],
+ ['Butterfly','捧脸','tiny','shine','palms',-5,1,12,.05,.93,5.8],
+ ['Nervous','紧张','still','nervous','',6,2,-3,.6,.05,4.2],
+ ['Victory','得意','still','proud','',-5,-2,3,-.15,.41,4.6],
  ['Sleep','打盹','tiny','dozy','',20,4,-13,0,-.6,7],
- ['Dream','贴贴','smile','content','hug',-19,-4,-9,0,-.6,6.4],
- ['Moved','喜极而泣','laugh','shyGhost','shy',8,3,8,0,.16,5.8],
- ['Read','读书','tiny','dozy','book',-7,-2,-11,-.28,-.81,6.8],
- ['Fluster','慌张','worry','surprised','shy',12,2,-4,.74,.31,4.4],
- ['Reach','招手','smile','shyGhost','wave',-14,-4,6,.52,.33,4.8]
+ ['Dream','贴贴','still','content','hug',-11,-3,-7,0,-.6,6.4],
+ ['Moved','泪汪汪','still','teary','shy',4,1,-4,.45,-.3,5.8],
+ ['Fluster','慌张','still','surprised','shy',12,2,-4,.74,.31,4.4],
+ ['Reach','招手','still','shyGhost','wave',-6,-2,1,.52,.33,4.8]
 ];
 const reactions={};
 // Hands anticipate the lighter gestures and take longer to settle with a prop.
-const pacing={shy:[1.48,1.42],cat:[1.66,1.58],vow:[1.39,1.47],grip:[1.83,1.69],
+const pacing={shy:[1.48,1.42],cat:[1.66,1.58],vow:[1.39,1.47],grip:[1.83,1.69],pinch:[1.76,1.65],
   cuff:[1.59,1.52],hug:[1.66,1.62],blade:[1.82,1.74],palms:[1.59,1.5],
-  book:[1.78,1.67],wave:[1.41,1.48]};
+  wave:[1.41,1.48]};
 for(const [name,label,mouth,ghost,gesture,tilt,lean,pitch,x,y,duration] of pairs){
   if(!Number.isFinite(duration))throw Error('Invalid pairing '+name);
   const quick=['Grab','Pinch','Fluster','Amazed','Nervous','Sulky'].includes(name);
   const slow=['Sleep','Dream'].includes(name);
-  const onset=quick ? .55:slow?1.72:1.04,release=slow?1.4:.93;
+  const onset=quick ? .78:slow?1.72:1.12,release=slow?1.4:1.08;
   const envelope=t=>ease((t-.12)/(onset-.12))*ease((duration-t)/release);
   const hold=t=>ease((t-.3)/onset)*ease((duration-t)/release);
   const wobble=t=>Math.sin((t-onset)*TAU/(name==='Spin'?1.12:2.9))*hold(t);
   const focus=t=>ease(t/(onset*.64))*ease((duration-t)/.7);
   // The held pose is either fully awake or deliberately asleep.
   // Only the brief transition of an actual blink uses intermediate openings.
-  const eyes=slow?blink([1.19,.19,duration-2.39,.22]):blink([duration*.69,.09,.065,.14]);
-  const face=mouth==='smile'||mouth==='laugh'?1:mouth==='pout'?-.95:mouth==='worry'?-.5:0;
+  const eyes=name==='Sleep'?blink([1.19,.19,duration-2.39,.22]):blink([Math.round(duration*.69*fps)/fps,.09,.065,.14]);
   write(name,duration,{
-    tilt:t=>tilt*envelope(t)+(name==='Spin'?7:slow?1.4:2.1)*wobble(t),
+    tilt:t=>tilt*envelope(t)+(name==='Spin'?3.3:slow ? .9:1.2)*wobble(t),
     lean:t=>lean*hold(t)+.8*wobble(t),
-    nod:t=>pitch*envelope(t)+(quick?4:1.4)*wobble(t),
-    x:t=>x*focus(t)+(name==='Read' ? .49*Math.sin(4*t)*hold(t):0)+(name==='Nervous' ? .29*Math.sin(7*t)*hold(t):0),
+    nod:t=>pitch*envelope(t)+(quick?1.65:1.1)*wobble(t),
+    x:t=>x*focus(t)+(name==='Nervous' ? .105*Math.sin(4.8*t)*hold(t):0),
     y:t=>y*focus(t),left:eyes,right:eyes,
-    form:t=>face*envelope(t),
-    mouth:t=>(mouth==='laugh' ? .84:mouth==='round' ? .52:mouth==='tiny' ? .19:0)*envelope(t)
+    form:()=>0,mouth:t=>(mouth==='tiny' ? .15:0)*envelope(t)
   });
   const [rise,fall]=pacing[gesture]||[onset,release];
   reactions[name]={label,mouth,ghost,gesture,onset:Math.max(onset,rise),release:fall};

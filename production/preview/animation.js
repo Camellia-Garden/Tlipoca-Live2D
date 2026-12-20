@@ -5,7 +5,7 @@ function ease(v){const t=clamp(v,0,1);return t*t*(3-2*t)}
 // Shared with the offline pose and silhouette checks.
 export function gestureAmount(t,length,spec){
   const arrival=clamp(t/spec.onset,0,1),back=clamp((length-t)/spec.release,0,1);
-  return ease(arrival+.10*Math.sin(Math.PI*arrival))*ease(back-.054*Math.sin(Math.PI*back));
+  return ease(arrival+.055*Math.sin(Math.PI*arrival))*ease(back-.038*Math.sin(Math.PI*back));
 }
 export function compileClip(clip){
   const length=clip.Meta.Duration;
@@ -33,7 +33,7 @@ export function createPlayer(model,motions,draw,reactions={}){
   const state={time:0,paused:false,auto:true,follow:true,action:'',elapsed:0,hold:false,held:false};
   const target={x:0,y:0,inside:false},follow={x:0,y:0,weight:0,tilt:0,lean:0,nod:0};
   const actions=Object.keys(clips).filter(name=>name!=='Idle');
-  const automatic=actions.filter(name=>!['Reap','Moved','Dream','Sleep','Grab','Pinch'].includes(name));
+  const automatic=actions.filter(name=>!['Wink','Reap','Moved','Dream','Sleep','Grab','Pinch'].includes(name));
   let layers=[],manual=false,release=0;
   let sequence=0,samples=[],source=[],velocity={},initialVelocity={};
   const duration=id=>clips[id].length;
@@ -70,7 +70,7 @@ export function createPlayer(model,motions,draw,reactions={}){
     const same=a?.gesture&&a.gesture===b?.gesture&&old.amount>.94&&old.samples.length===1;
     const fly=a?.ghost==='dozy'||b?.ghost==='dozy';
     const change=mask(a?.gesture)!==mask(b?.gesture);
-    exchange=!old?0:same ? .56:change?1.29:fly?1.18:a?.gesture?1.06:.68;
+    exchange=!old?0:same ? .56:change?1.42:fly?1.29:a?.gesture?1.16:.74;
     from={...pose};state.action=action;
     state.elapsed=exchange&&spec?Math.min(spec.onset,.86*duration(action)*.48):0;
     previous=action;
@@ -108,7 +108,7 @@ export function createPlayer(model,motions,draw,reactions={}){
     idle.ParamAngleY+=follow.nod;
     idle.ParamBodyAngleZ+=follow.lean;
     age+=dt;
-    const inertia=age*Math.exp(-age/.105);
+    const inertia=age*Math.exp(-age/.125);
     const prior=id=>(from[id]??idle[id])+inertia*(initialVelocity[id]||0);
     const contributors=[];
     const previousSamples=samples;
@@ -126,7 +126,7 @@ export function createPlayer(model,motions,draw,reactions={}){
       const fade=exchange?ease(age/exchange):1;
       // A second envelope keeps the fingers and ruffle trailing the upper arm.
       // Both envelopes are captured if a new motion interrupts the turn.
-      const trail=fade-.48*fade*(1-fade);
+      const trail=fade-.54*fade*(1-fade);
       if(fade<1)addSource(1-fade,false,1-trail);
       if(spec){
         // The approach accelerates early. The return takes a softer route

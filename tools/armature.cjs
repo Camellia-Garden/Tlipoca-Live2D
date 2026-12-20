@@ -46,26 +46,77 @@ for(const name of actions)g.animations.push({name,samplers:[],channels:[]});
 function target(name,s){
   const left=s<0;
   switch(name){
-    case 'shy':return [-s*49,-165,359,.90,1.68];
-    case 'palms':return [s*1,-155,341,.17,2.22];
-    case 'hug':return left?[-18,83,394,.31,2.36]:[-111,166,470,.37,2.31];
-    case 'cat':return [-s*40,155,355,.44,2.43];
-    case 'grip':return left?[-157,55,332,.74,1.84]:[-57,47,293,.86,1.99];
-    case 'cuff':return left?[-188,27,305,.24,1.43]:null;
-    case 'wave':return left?null:[155,-94,324,.08,.18];
-    case 'vow':return left?null:[-98,93,292,.2,2.41];
-    case 'book':return [s*105,205,357,.32,2.24];
-    case 'blade':return left?[100,400,260,.92,1.38]:[75,75,335,.92,1.42];
+    case 'shy':return [-s*43,-152,359,1.68];
+    case 'palms':return [s*1,-155,341,2.22];
+    case 'hug':return left?[-29,68,371,2.36]:[-79,187,489,2.31];
+    case 'cat':return [-s*28,left?139:167,361,2.43];
+    case 'pinch':return left?[-135,76,349,1.69]:[-68,104,321,2.05];
+    case 'grip':return left?[-157,55,332,1.84]:[-57,47,293,1.99];
+    case 'cuff':return left?[-188,27,305,1.43]:null;
+    case 'wave':return left?null:[155,-94,324,.18];
+    case 'vow':return left?null:[-74,97,263,2.41];
+    case 'blade':return left?[100,400,260,1.38]:[75,75,335,1.42];
   }
+}
+// An open palm has a long metacarpal section, offset knuckles and an
+// opposable thumb. Aim the palm first, then curl the digits individually.
+function handPose(name,s,t,shoulder,bend,base,result){
+  const left=s<0,holding=left&&['grip','pinch','cuff'].includes(name);
+  const target={
+    wave:[.12,-1,.21],vow:[-.70,-.62,.51],cat:[-.56*s,-.47,.63],
+    hug:left?[.84,-.34,.54]:[-.84,-.33,.61],
+    shy:[-.23*s,-.83,.47],palms:[-.32*s,-.94,.18],
+    pinch:left?[.32,-.85,.26]:[-.46,-.57,.56],
+    grip:left?[.09,-.87,.32]:[-.73,-.46,.42],
+    cuff:[.14,-.78,.38],blade:left?[.63,-.44,.61]:[-.51,-.64,.61]
+  }[name];
+  let wrist=base;
+  if(target&&t>0){
+    const parent=product(shoulder,bend),world=product(parent,base);
+    const goal=unit(target);
+    const turn=swing(rotate(world,Y),goal);
+    let aimed=product(turn,world);
+    const across=rotate(aimed,[1,0,0]);
+    const outward=name==='wave'||holding;
+    const flat=unit(mul([-goal[1],goal[0],0],outward?1:-1));
+    const angle=Math.atan2(dot(goal,cross(across,flat)),dot(across,flat));
+    const twist=axis(goal,angle*(holding ? .58:name==='shy' ? .65:.66));
+    aimed=product(inv(parent),product(twist,aimed));
+    const amount=ease((t-.08)/.91);
+    const sign=dot(aimed,base)<0?-1:1;
+    wrist=unit(add(mul(base,1-amount),mul(aimed,amount*sign)));
+  }
+  result.Wrist=wrist;
+  const easeIn=ease((t-.02)/.86);
+  const open=name==='wave',shy=name==='shy';
+  const bends=holding&&name==='pinch'?[.32,.52,.63,.71]:holding?(name==='grip'?[.42,.57,.65,.74]:[.23,.42,.54,.63]):shy?[.48,.55,.59,.65]:
+    open?[.046,.068,.094,.19]:name==='blade'?[.5,.72,.76,.79]:
+    name==='grip'?[.20,.31,.44,.5]:name==='hug'?[.12,.18,.24,.34]:[.092,.128,.18,.26];
+  for(let i=0;i<4;i++){
+    const delay=(3-i)*.027;
+    const f=ease((t-delay)/.84);
+    const grip=(.73+i*.052)*(1-f)+bends[i]*f;
+    const spread=(i-1.5)*s*(.009+f*(open ? .089:holding ? .046:.026));
+    result['Finger'+i]=product(fan(spread),curl(grip*.85+.012));
+    result['Middle'+i]=curl(grip*1.34+.045);
+    result['Tip'+i]=curl(grip*.76+.03);
+  }
+  const fork=holding&&name==='pinch' ? .66:holding ? .50:open ? .83:shy ? .42:.5;
+  const tuck=holding ? .39:open ? .08:.21;
+  result.Thumb=product(fan(-s*(.26+(fork-.26)*easeIn)),curl(.72+(tuck-.72)*easeIn));
+  result.ThumbTip=product(fan(s*(.96+((holding ? .83:open ? .22:.42)-.96)*easeIn)),curl(.74-.42*easeIn));
 }
 function pose(name,s,t){
   const goal=target(name,s);
   if(!goal)t=0;
-  const [x,y,z,grasp,twist]=goal||[0,0,0,0,0];
+  const [x,y,z,twist]=goal||[0,0,0,0];
   const k=Math.sin(Math.PI*t);
   // A reach goes forward first. Use an anatomical elbow pole rather than
   // rotating each sleeve through the centre of the chest.
-  const wrist=[-s*92*(1-t)+t*x+s*(name==='blade'&&s<0?12:36)*k,
+  // The fingertips start under the other cuff. Lead the single-handed
+  // reach outwards before the fingertips rise across the apron.
+  const clear=name==='vow'?580*t*Math.exp(-t/.064):0;
+  const wrist=[-s*92*(1-t)+t*x+s*(name==='blade'&&s<0?12:36)*k+clear,
     (651+3*s)*(1-t)+t*y+34*Math.sin(2*Math.PI*t),(222-29*s)*(1-t)+t*z+239*k];
   const radial=unit(wrist),len=Math.min(A+B-2,Math.hypot(...wrist));
   const pole=[s*(.055+.15*k+.355*t),1,-.88+.77*t];
@@ -85,22 +136,13 @@ function pose(name,s,t){
     const pos=add(mul(Y,A-86*(1-f)**2),mul(vLocal,86*f*f));
     result.offset['Elbow'+i]=xyz(pos);
   }
-  const flex=.88+(grasp-.88)*ease((t-.055)/.81);
+
   const turn=s*(.58+(twist-.58)*ease(t));
   const wave=name==='wave'&&t>0;
-  const reaching=(name==='grip'||name==='cuff')&&s<0;
-  const tilt=reaching ? .59 : name==='book' ? .09 : name==='hug' ? .46 : .23;
+  const reaching=(name==='grip'||name==='pinch'||name==='cuff')&&s<0;
+  const tilt=reaching ? .59 : name==='hug' ? .46 : .23;
   const hand=product(product(curl(-.16*(1-t)-.30*k),roll(turn)),product(curl(-.06-.11*k),fan(s*(wave ? .29 : tilt)*t)));
-  result.Wrist=hand;
-  for(let i=0;i<4;i++){
-    const grip=flex*(.87+.075*i);
-    const spread=(1.5-i)*s*(.045+(wave ? .125 : .057)*t)*(1-flex);
-    result['Finger'+i]=product(fan(-spread),curl(grip*1.17+.035));
-    result['Middle'+i]=curl(grip*1.46);
-    result['Tip'+i]=curl(grip*.87);
-  }
-  result.Thumb=product(fan(-s*(.68-.53*flex)),curl(.28+.7*flex));
-  result.ThumbTip=product(fan(s*(.28+.87*flex)),curl(.16+.34*flex));
+  handPose(name,s,t,shoulder,bend,hand,result);
   return result;
 }
 for(const [name,color] of [['Pleats',[.94,.93,.94]],['Frill',[1,.61,.66]],['Skin',[1,.91,.88]],['Lining',[.30,.15,.16]],['Piping',[.46,.26,.3]]]){
@@ -170,7 +212,8 @@ function arm(s){
         m.drape.push(...xyz(sub(shape.bind,point)));
         m.drapeNormals.push(...sub([shape.normal[0],-shape.normal[1],shape.normal[2]],normal));
       }
-      m.uv.push(j/N,(y-F)/400);
+      // Hand UVs encode distance along the palm or finger for joint shading.
+      m.uv.push(j/N,material===2?(ring.finger??(y-F)/100):(y-F)/400);
       const influence=b===b2?0:w;
       m.bones.push(b,influence?b2:0,0,0);m.weights.push(1-influence,influence,0,0);
       const v=start+r*(N+1)+j;
@@ -205,18 +248,23 @@ function arm(s){
   function skin(y,x,z,rx,rz,b,b2=b,w=0,slope=0){
     return ()=>[x,F+y,z,rx,rz,b,b2,w,slope];
   }
-  loft(2,32,[skin(-65,0,0,26,24,fore),skin(-5,0,0,30,23,fore,hand,.55),
-    skin(25,0,0,37,25,hand),skin(49,0,0,44,23,hand),skin(75,0,0,44,19,hand),
-    skin(87,0,0,39,14,hand),skin(94,0,0,5,4,hand)]);
+  // The soft heel narrows at the wrist. The palm thins toward the web,
+  // and the little finger starts farther back than the middle finger.
+  loft(2,36,[skin(-64,0,0,24,22,fore),skin(-6,0,0,24,19,fore,hand,.55),
+    skin(15,-s*2,0,28,19,hand),skin(38,-s*3,-2,35,18,hand),
+    skin(60,0,-1,37,15,hand),skin(74,0,0,36,13,hand),
+    skin(83,-s*3,0,30,11,hand),skin(89,-s*6,0,18,7,hand),skin(91,-s*7,0,4,3,hand)]);
   for(let i=0;i<5;i++){
-    const thumb=i===4,x=thumb?-s*31:(i-1.5)*s*21,y=thumb?33:[76,80,78,71][i];
-    const len=[82,90,82,67,64][i],r=[11.8,11.8,11.3,10.3,14][i];
+    const thumb=i===4,x=[-27,-9,9,26,-24][i]*s,y=[79,83,80,70,29][i];
+    const len=[90,99,91,74,72][i],r=[9.45,9.6,9.05,8.15,11.9][i];
     const a=thumb?'Thumb':'Finger'+i,b=thumb?'ThumbTip':'Middle'+i;
     const j=joint(a,'Wrist',[x,F+y,0]),k=joint(b,a,[x,F+y+len*.45,0]);
     const l=thumb?k:joint('Tip'+i,b,[x,F+y+len*.76,0]);
-    const ring=(t,size,h,h2=h,w=0,slope=0)=>skin(y+len*t,x,0,r*size,r*size*1.07,h,h2,w,slope);
-    loft(2,12,[ring(-.16,1.15,hand,j,.52),ring(.12,1,j),ring(.38,.96,j),ring(.45,.99,j,k,.5),
-      ring(.55,.92,k),ring(.76,.84,k,l,.5),ring(.87,.72,l),ring(.96,.51,l,l,0,-.45),ring(1,.035,l,l,0,-1)]);
+    const ring=(t,size,h,h2=h,w=0,slope=0)=>Object.assign(skin(y+len*t,x,0,r*size,r*size*.92,h,h2,w,slope),{finger:2+t});
+    loft(2,16,[ring(-.18,1.15,hand,j,.52),ring(-.02,1.08,j),ring(.19,.99,j),
+      ring(.37,.90,j),ring(.445,.96,j,k,.48),ring(.52,.88,k),ring(.68,.78,k),
+      ring(.76,.81,k,l,.50),ring(.84,.72,l),ring(.92,.68,l,l,0,-.08),
+      ring(.966,.56,l,l,0,-.4),ring(.992,.31,l,l,0,-.75),ring(1,.02,l,l,0,-1)]);
   }
   for(const [material,m] of surfaces.entries()){
     const a={POSITION:accessor(m.pos,'VEC3',5126,true),NORMAL:accessor(m.norm,'VEC3'),

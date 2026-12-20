@@ -25,8 +25,11 @@ export function spiritPose(scene,body,head,home,reactions){
     state.x+=side*turn*1050*distance;
     state.y-=turn*520;
   }
+  // When changing grasps, retain the overlap until the hand has cleared
+  // the companion instead of sweeping a clip line through the fingers.
+  state.contact-=.14*state.hug*(1-state.hug);
   const centre=avg(p=>p.x),variance=avg(p=>(p.x-centre)**2);
-  state.y+=Math.min(175,variance*.00062)*(1-state.perch);
+  state.y+=Math.min(82,variance*.00029)*(1-state.perch);
   return state;
 }
 function trajectory(layer,scene,body,head,home,reactions){
@@ -38,9 +41,10 @@ function trajectory(layer,scene,body,head,home,reactions){
   const mood=spiritEase((a-.04)/.82);
   const weight=k=>ghost===k?mood:0;
   const accent=k=>name===k?a:0;
-  const hug=gesture==='hug',grip=gesture==='grip',cuff=gesture==='cuff',nap=ghost==='dozy';
+  const hug=gesture==='hug',grip=gesture==='grip'||gesture==='pinch',cuff=gesture==='cuff',nap=ghost==='dozy';
   const f=a,travel=sin(Math.PI*f);
   const wave=sin(3.4*t);
+  const proud=weight('proud'),tear=weight('teary');
   const [left,right]=arms;
   let [x,y]=[gx+dx,gy+dy];
   let end=[x,y],size=1,tilt=0;
@@ -60,10 +64,21 @@ function trajectory(layer,scene,body,head,home,reactions){
     end=[gx-61,gy-86+25*wave];
   }else if(name){
     end=[gx-(name==='Victory'?44:name==='Reach'?-8:20)+12*weight('nervous')*sin(27*t),gy-36+13*wave];
-    tilt=-.45*shy+.105*wave+.075*weight('surprised')*sin(12*t);
+    end[1]+=tear*(18+7*sin(7*t))-proud*(74+13*wave);
+    tilt=-.31*shy-.25*proud+.105*wave+.075*weight('surprised')*sin(12*t);
   }
   x=mix(x,end[0],f);
-  y=mix(y,end[1],f)+(nap?-112:grip||cuff?300:hug?92:26)*travel;
+  // Approach the hands at chest height. The target follows the hand
+  // only near arrival, so a descending wrist cannot drag the ghost away.
+  if(grip||cuff||hug){
+    const join=spiritEase((f-.36)/.62);
+    const chest=body.point(664,hug?884:856);
+    y=mix(y,mix(chest[1],end[1],join),f)+travel*(hug?26:49);
+    x+=travel*(hug?45:28);
+  }else{
+    y=mix(y,end[1],f)+(nap?-71:26)*travel;
+    if(nap)x+=travel*133;
+  }
   const rotation=f*tilt+.036*sin(2.2*t),scale=mix(1,size,f);
   const squeeze=.105*travel+.10*dizzy*sin(8.2*t)+.065*puff;
   const sx=scale*(1-squeeze),sy=scale*(1+squeeze*.72-.33*dozy);
@@ -77,7 +92,11 @@ function trajectory(layer,scene,body,head,home,reactions){
     tail[0]=mix(tail[0],Math.min(160,Math.max(-160,tx)),lock);tail[1]=mix(tail[1],Math.min(308,Math.max(65,ty)),lock);
   }
   tail[0]=mix(tail[0],90,dozy);tail[1]=mix(tail[1],116,dozy);
-  return {x,y,sx,sy,rotation,tail,blink,t,shy,dizzy,puff,dozy,weight,travel,
+  // Texture-space cut line for the fingers. Keep the face protected
+  // even when interrupting the pickup with another gesture.
+  const contact=hug?1-.68*spiritEase((f-.3)/.32):
+    grip||cuff?1-.44*spiritEase((f-.53)/.25):1;
+  return {x,y,sx,sy,rotation,tail,blink,t,shy,dizzy,puff,dozy,weight,travel,contact,
     perch:nap?f:0,hug:hug?mood:0,grip:grip||cuff?mood:0};
 }
 
@@ -96,6 +115,7 @@ export function spiritSurface(){
   return state=>{
     const {t,weight,shy,dizzy,puff,dozy,hug,grip,travel,blink}=state;
     const [x,y]=state.tail;
+    const proud=weight('proud'),tear=weight('teary');
     const shine=weight('shine'),content=weight('content'),gloom=weight('gloom'),
       surprise=weight('surprised'),squint=weight('squint'),nervous=weight('nervous');
     g.resetTransform();g.clearRect(0,0,480,640);g.translate(240,216);g.scale(1.25,1.25);
@@ -120,25 +140,25 @@ export function spiritSurface(){
     }
     g.restore();
     g.save();
-    const bow=.51+.44*hug+.15*grip+.064*bob+.08*travel;
+    const bow=.51+.44*hug+.16*proud-.11*tear+.15*grip+.064*bob+.08*travel;
     g.translate(103*Math.sin(bow),-104*Math.cos(bow));g.rotate(bow+.09*lag);
     path('M0 -6 Q-22 -24 -39 -22 Q-47 -9 -36 12 Q-20 14 0 5 Q21 16 37 12 Q48 -5 39 -23 Q17 -24 0 -6Z','#f6d6d8','#bd9297',2.6);
     path('M-6 -7 Q0 -10 6 -6 L7 6 Q-1 10 -7 6Z','#f3bdc3','#bc878b',2.3);
     g.restore();
     g.save();g.translate(-26+26*hug+32*grip+13*shy,-35+6*hug+14*dozy+8*grip);
     g.rotate(.04-.08*hug+.15*shy);
-    g.globalAlpha=Math.min(1,hug+shy+.35*shine+.42*surprise);
+    g.globalAlpha=Math.min(1,hug+shy+.57*tear+.34*proud+.35*shine+.42*surprise);
     if(shy)oval(0,8,27,8,'#fbd5da',-.12);
     for(const dir of [-1,1])oval(dir*66,29,17,6,'#f6c7ce');
     g.globalAlpha=1;
     for(const d of [-1,1]){
       g.save();g.translate(46*d,0);
       const wink=d===1?blink:0;
-      const curve=content+dozy+gloom+squint+wink;
+      const curve=content+dozy+gloom+squint+wink+proud;
       const radius=1-.86*curve-.8*surprise-.72*puff;
       // The long axis swings down into a curved lid. Sharp and spiral
       // expressions grow from the same pupil, without replacing its sprite.
-      const angle=.18+d*(1.16*shy+1.11*puff+.63*nervous)+curve*1.38;
+      const angle=.18+d*(1.16*shy+1.11*puff+.63*nervous+.34*proud-.25*tear)+curve*1.38;
       g.rotate(angle);
       const radiusX=7.1*radius+1.2;
       g.beginPath();
@@ -146,6 +166,17 @@ export function spiritSurface(){
       g.strokeStyle=ink;g.lineWidth=Math.max(1,2*radiusX)*(1-.81*dizzy-.7*shine);
       g.stroke();g.restore();
       g.save();g.translate(46*d,0);
+      if(proud>0){
+        g.globalAlpha=proud;g.rotate(-d*.23);
+        path('M-14 -21 Q0 -26 15 -23',null,ink,3.4);
+      }
+      if(tear>0){
+        g.globalAlpha=tear;
+        oval(0,12,16,8,'#b8ddec');
+        const drip=(t*.91+(d===1 ? .54:0))%1;
+        g.globalAlpha*=Math.sin(drip*Math.PI);
+        oval(4*d,17+drip*56,8,9+5*drip,'#97c8e7',d*.13);
+      }
       if(dizzy>0){
         g.beginPath();
         for(let i=0;i<=54;i++){
@@ -168,10 +199,10 @@ export function spiritSurface(){
       }
       g.restore();
     }
-    const speak=shy+content+dizzy+puff+gloom+surprise+shine+dozy+squint;
+    const speak=proud+tear+nervous+shy+content+dizzy+puff+gloom+surprise+shine+dozy+squint;
     g.globalAlpha=Math.min(1,speak);
     if(speak){
-      const k=5*content+6*shine-5*puff-6*gloom-4*shy;
+      const k=7*proud-6*tear-4*nervous+5*content+6*shine-5*puff-6*gloom-4*shy;
       path('M-8 26 Q0 '+(26+k*2)+' 8 26',null,'#8b696b',2.4);
       if(surprise+dizzy>0)oval(0,29,5*(surprise+dizzy),7*(surprise+dizzy),'#b67b79');
     }

@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {createServer}=require('../production/preview/serve.cjs');
 const {build,output}=require('../production/preview/build-offline.cjs');
-const dest=path.resolve(__dirname,'../reports/runtime-v08');
+const dest=path.resolve(__dirname,'../reports/runtime-v09');
 async function ready(page){
   await page.waitForFunction(()=>window.tlipoca?.player.state.time>.08,null,{timeout:12000});
   const startup=await page.evaluate(()=>{
@@ -46,7 +46,9 @@ async function check(){
       assert(value<(key.startsWith('chin')?4:1),key+' '+value+'%');
     assert(geometry.rise.collar>14&&Math.abs(geometry.rise.hem)<3);
     const castNames=await page.evaluate(()=>Object.keys(tlipoca.reactions));
-    assert.equal(castNames.length,20);
+    assert.equal(castNames.length,19);
+    assert(!castNames.includes('Read'));
+    assert(!fs.existsSync(path.resolve(__dirname,'../production/model/export/motions/Read.motion3.json')));
     assert.deepEqual(await page.locator('[data-act]').evaluateAll(nodes=>nodes.map(n=>n.dataset.act)),['Listen','Look','Wink',...castNames]);
     const eyeCheck=await page.evaluate(()=>{
       const {model,player,draw}=tlipoca;
@@ -108,6 +110,8 @@ async function check(){
     });
     const facialPixels=await page.evaluate(require('./face-pixels.cjs'));
     console.log('Face pixels',facialPixels);
+    const ghostCoverage=await page.evaluate(require('./ghost.cjs'));
+    console.log('Ghost coverage',ghostCoverage);
     const duet=await page.evaluate(()=>{
       const {player,model,reactions,snapshot}=tlipoca;
       const select=(id,value)=>document.querySelector('[data-id="'+id+'"] button[value="'+value+'"]').click();
@@ -189,12 +193,12 @@ async function check(){
       if(handoff?.name!=='Grab'||handoff.amount!==1||
         !['Sulky','Grab'].every(id=>handoff.samples.some(p=>p.name===id&&p.mix>.2))||
         tlipoca.scene.arms.some(a=>a.wy>1250))throw Error('Hands dropped during direct handoff');
-      player.play('Read');step(60);
-      if(tlipoca.layers[0]?.name!=='Read')throw Error('Lost next gesture');
+      player.play('Butterfly');step(60);
+      if(tlipoca.layers[0]?.name!=='Butterfly')throw Error('Lost next gesture');
       click('reset');step(28);
       if(tlipoca.layers.length||player.state.action||snapshot().params.ParamCheek!==0)throw Error('Stale layer');
       click('hold');
-      for(const id of ['Reap','Spin','Grab','Shy','Read','Wink']){
+      for(const id of ['Reap','Spin','Grab','Shy','Butterfly','Wink']){
         player.play(id);step(6);
         if(player.state.action!==id||gl.getError()!==gl.NO_ERROR)throw Error('Cannot interrupt '+id);
       }
@@ -216,10 +220,10 @@ async function check(){
       player.sample(0);select('ParamEyeMode',0);select('ParamOutfit',0);
       return result;
     });
-    assert.equal(duet.combinations,80);
+    assert.equal(duet.combinations,castNames.length*4);
     const results=[];
     for(const sample of [[0],[1.74],[2.16],[2.24],[9.83],[2.38],[8,'Listen',1.4],
-      [15,'Look',1.3],[16,'Look',3.6],[19,'Wink',1.1],[32]]){
+      [15,'Look',1.3],[16,'Look',3.6],[19,'Wink',.88],[32]]){
       const states=await page.evaluate(args=>{
         const {player,model,snapshot}=tlipoca;
         player.sample(...args);
@@ -375,7 +379,7 @@ async function check(){
       }
     }finally{await offline.close()}
     assert.deepEqual(errors,[]);
-    const result={meshCount:initial.meshes.length,vertexCount:initial.meshes.reduce((n,m)=>n+m.vertices.length/2,0),face,facialPixels,geometry,timing,eyeCheck,duet,autoplay,results,errors};
+    const result={meshCount:initial.meshes.length,vertexCount:initial.meshes.reduce((n,m)=>n+m.vertices.length/2,0),face,facialPixels,ghostCoverage,geometry,timing,eyeCheck,duet,autoplay,results,errors};
     fs.writeFileSync(path.join(dest,'verification.json'),JSON.stringify(result,null,2));
     console.log('PASS',result.meshCount,'meshes',result.vertexCount,'vertices',results.length*5,'states',geometry,timing);
   }finally{if(browser)await browser.close();server.close()}
