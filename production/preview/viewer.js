@@ -259,7 +259,7 @@ async function start(){
   gl.bindTexture(gl.TEXTURE_2D,spiritTexture);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
   for(const coord of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,coord,gl.CLAMP_TO_EDGE);
-  const paintArms=armPainter(gl,rig);
+  const paintArms=armPainter(gl,rig),sleeves=rig.maidSleeves();
   const quad=new Float32Array(16),batch=buffer(quad);
   function quadDraw(rect,x,y,w,h,angle,ax,ay,a){
     const c=Math.cos(angle),s=Math.sin(angle),[tx,ty,tw,th]=rect;
@@ -291,6 +291,7 @@ async function start(){
     gl.uniform1f(phase,eyePhase);
     model.update();
     const scene=activeScene=cast.prepare(cue);
+    sleeves(scene,dt,!!nextCue?.seek);
     scene.spirit.blink*=1-p.values[rightOpen];
     const ratio=Math.min(2.5,Math.max(1.6,devicePixelRatio),1800/Math.max(canvas.clientWidth,canvas.clientHeight)),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
     if(!w||!h)return;

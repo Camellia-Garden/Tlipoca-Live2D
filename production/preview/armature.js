@@ -77,7 +77,55 @@ export function loadArms(g){
     return {matrices,positions,rotations,drape};
   }
   const sample=(gesture,u,side,time)=>combine([{gesture,u,mix:1}],side,time);
-  return {g,data,sample,combine};
+  return {g,data,sample,combine,maidSleeves};
+}
+
+// Motion in portrait coordinates (right, down, towards the viewer). Solve
+// a damped spring exactly for a linearly moving support over this frame.
+// Keep unclipped state, limiting only the offset passed to the mesh.
+function clothSpring(omega,zeta,limit){
+  const decay=zeta*omega,freq=omega*Math.sqrt(1-zeta*zeta);
+  let last,lag=[0,0,0],velocity=[0,0,0];
+  return (support,dt)=>{
+    if(!last||!(dt>0&&dt<=.1)||Math.hypot(...support.map((v,i)=>v-last[i]))>40+dt*3100){
+      lag.fill(0);velocity.fill(0);
+    }else{
+      const c=Math.cos(freq*dt),s=Math.sin(freq*dt)/freq,d=Math.exp(-decay*dt);
+      for(let i=0;i<3;i++){
+        const speed=(support[i]-last[i])/dt,bias=2*zeta*speed/omega;
+        const x=lag[i]+bias,v=velocity[i]-speed;
+        lag[i]=d*(c*x+s*(v+decay*x))-bias;
+        velocity[i]=speed+d*(c*v-s*(decay*v+omega*omega*x));
+      }
+    }
+    last=support;
+    const ratio=Math.hypot(...lag)/limit;
+    return lag.map(x=>x/Math.sqrt(1+ratio*ratio));
+  };
+}
+export function maidSleeves(){
+  const tracks=[0,1].map(()=>({fold:clothSpring(18,.59,42),rim:clothSpring(9.4,.40,72)}));
+  let prevTime;
+  return (scene,dt,seek=false)=>{
+    const advance=seek||prevTime===undefined||scene.time<prevTime?0:dt;
+    // Also track the hidden garment, so dressing mid-motion has no cold start.
+    for(const [index,arm] of scene.arms.entries()){
+      const track=tracks[index],[c,s]=arm.rotation;
+      const anchor=j=>{
+        const p=arm.positions[j],root=arm.positions[0];
+        const x=(p[0]-root[0])*1000,y=(root[1]-p[1])*1000;
+        return [arm.origin[0]+x*c-y*s,arm.origin[1]+y*c+x*s,1000*p[2]];
+      };
+      const wrist=anchor(9),elbow=anchor(1);
+      const mid=wrist.map((v,i)=>.51*v+.49*elbow[i]);
+      if(!track.state||seek||scene.time!==prevTime){
+        track.state={fold:track.fold(mid,advance),rim:track.rim(wrist,advance),
+          axis:wrist.map((v,i)=>(v-elbow[i])/398)};
+      }
+      arm.cloth=track.state;
+    }
+    prevTime=scene.time;
+  };
 }
 
 export function armPainter(gl,rig){
@@ -92,6 +140,7 @@ export function armPainter(gl,rig){
   precision highp float;
   attribute vec3 point,normal,fall,fallNormal;
   uniform float drape,reaper,material,drag;
+  uniform vec3 foldLag,rimLag,axis;
   attribute vec2 tex;
   attribute vec4 joint,weight;
   uniform mat4 pose[24];
@@ -112,10 +161,59 @@ export function armPainter(gl,rig){
     depth=v.z;
     vec2 xy=rot*(vec2(v.x,-v.y)-pivot);
     // A long portrait lens. The wrist, hand and trim use the same projection.
-    float hem=material==2.?0.:smoothstep(-.95,0.,tex.y);
-    // Gravity collects the loose fabric below the wrist. The outer hem
-    // follows a little later than the hand during a lift or a release.
-    xy.y+=hem*(1.-drape)*(14.+drag);
+    if(reaper>.5){
+      float hem=material==2.?0.:smoothstep(-.95,0.,tex.y);
+      xy.y+=hem*(1.-drape)*(14.+drag);
+    }else if(material!=2.){
+      // Compute the true radial offset before perspective. Both faces of
+      // the lace and the piping use exactly the same displacement field.
+      vec3 radial=mat3(M)*vec3(point.x*1000.-pivot.x,0.,point.z*1000.);
+      radial.xy=rot*vec2(radial.x,-radial.y);
+      float radius=length(radial);
+      float loose=smoothstep(21.,116.,radius);
+      float cuff=smoothstep(-.67,.08,tex.y);
+      float sleeve=smoothstep(-1.37,-.09,tex.y)*loose;
+      float middle=smoothstep(-1.12,-.39,tex.y)*(1.-smoothstep(-.39,.05,tex.y));
+      float bare=1.-drape;
+      float low=clamp(radial.y/128.,-1.,1.);
+      float load=clamp(.74+.52*low,.2,1.22);
+      // Top of the bell rests on the wrist. The underside drops away,
+      // and loose fabric slides back along an upturned forearm.
+      float raised=smoothstep(.22,.97,-axis.y);
+      float pull=sleeve*bare;
+      vec3 shift=vec3(0.,(65.-23.*raised)*load,0.);
+      shift-=axis*(19.*raised+6.*cuff);
+      // The lower lip rolls towards us; the far edge folds back.
+      shift.z+=low*59.*axis.z;
+      shift.y-=radial.y*(.38+.14*raised+.075*low)*axis.z;
+      shift.y-=max(0.,tex.y+.02)*92.*low;
+      shift.x-=radial.x*(.055-.12*low)*axis.z;
+      // Extra cloth pools against the bent elbow. Gather the inside
+      // of the fold and round the low edge instead of stretching the hand.
+      vec3 down=vec3(0.,1.,0.)-axis*axis.y;
+      float draping=middle*bare;
+      float pleat=cos(tex.x*56.54867+.47*sin(tex.x*25.13274)+tex.y*3.);
+      shift.x+=.056*radial.x;
+      shift*=pull;
+      shift+=draping*(down*(26.+11.*low)+radial*(.042+.037*raised+.024*pleat));
+      // Wrist and palm remain rigid. The folds trail less than the
+      // flounce, even after the hand has stopped or changed direction.
+      vec3 lag=mix(foldLag,rimLag,cuff);
+      shift+=lag*vec3(.91,.63,.61)*sleeve*(.43+.57*bare)*(.87+.55*low);
+      shift+=foldLag*middle*bare*.38;
+      // As the two masses turn at different times, the rim rolls around
+      // the pinned wrist. Ripples reach the scallops but not the palm.
+      vec3 swing=rimLag-foldLag;
+      float roll=dot(swing,radial)/140.;
+      shift-=axis*roll*pull*.34;
+      shift.y+=cuff*pull*(.22*swing.y+5.*pleat)*(1.+low);
+      shift.x+=cuff*pull*.33*swing.x;
+      xy+=shift.xy;
+      v.z+=shift.z;
+      if(pull>0.)N=normalize(N+pull*vec3(0.,-.24*axis.z,-.16*low));
+      uv.x+=pull*(.011*low+.00019*dot(N.xy,lag.xy))
+        +draping*(.017*N.x+.00023*dot(N.xy,foldLag.xy));
+    }
     xy=base.xy+xy*(5600./(5600.-v.z))+N.xy*stroke;
     v.z-=reaper*drape*228.;
     gl_Position=vec4((xy)*factor+vec2(-1.,1.),(150.-v.z+stroke*1.9)/1250.,1.);
@@ -165,6 +263,7 @@ export function armPainter(gl,rig){
       vec3 rose=mix(vec3(.57,.32,.37),vec3(1.,.825,.846),lip);
       rose*=1.-.20*(1.-smoothstep(.042,.064,uv.y));
       col=mix(rose,vec3(.28,.067,.103)+vec3(.22,.028,.04)*lip,reaper)*(.875+.125*(1.-silk));
+      if(reaper<.5)col=mix(col,vec3(.95,.706,.741)*(.875+.125*(1.-silk)),(1.-drape)*(1.-smoothstep(.002,.10,uv.y)));
     }else if(material==4.){
       col=mix(vec3(.64,.477,.52),vec3(.79,.157,.222),reaper);
     }
@@ -193,6 +292,9 @@ export function armPainter(gl,rig){
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);
     for(const slot of slots)gl.enableVertexAttribArray(slot);
     for(const [index,r] of scene.arms.entries()){
+      gl.uniform3fv(u('foldLag'),r.cloth.fold);
+      gl.uniform3fv(u('rimLag'),r.cloth.rim);
+      gl.uniform3fv(u('axis'),r.cloth.axis);
       gl.uniform1f(u('drag'),r.drag);
       gl.uniform1f(u('drape'),r.drape);
       gl.uniform4f(u('base'),r.origin[0]-origin[0],r.origin[1]-origin[1],...r.rotation);

@@ -174,7 +174,7 @@ export function createPlayer(model,motions,draw,reactions={}){
     const offset=action==='Listen'?[-84,-48,0]:action==='Look'?[pose.ParamEyeBallX*42,-pose.ParamEyeBallY*52,0]:
       action==='Wink'?[-48,-74,1]:[0,0,0];
     companion=offset.map((v,i)=>blend(origin[i],lead*v,ease(age/.38)));
-    draw(renderDelta,{time:state.time,layers,action,elapsed,length,companion});
+    draw(renderDelta,{seek:state.paused&&renderDelta===0,time:state.time,layers,action,elapsed,length,companion});
   }
   function tick(now){
     if(state.paused||document.hidden){last=null;return}

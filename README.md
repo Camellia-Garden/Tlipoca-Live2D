@@ -2,7 +2,7 @@
 
 《犹格索托斯的庭院》特莉波卡的非官方 Live2D 半身模型。女仆装与死神装、双眼与三眼可独立切换。网页预览包含循环待机、3 个基础动作和 20 组小幽灵联动。
 
-[宽袖待机与抬手对照](production/preview/Sleeves-v06-v07.mp4) · [20 组互动图鉴](production/preview/Reactions.jpg) · [面部特写](production/preview/Faces.png) · [双衣装连续换动作 · 60 fps](production/preview/Tlipoca-v07.mp4) · [眼型切换特写](production/preview/Tlipoca-v03.mp4)
+[女仆装袖摆垂坠与回摆对照](production/preview/Sleeves-v07-v08.mp4) · [20 组互动图鉴](production/preview/Reactions.jpg) · [面部特写](production/preview/Faces.png) · [双衣装连续换动作 · 60 fps](production/preview/Tlipoca-v08.mp4) · [眼型切换特写](production/preview/Tlipoca-v03.mp4)
 
 ![特莉波卡抱着小幽灵](production/preview/Tlipoca.png)
 
@@ -12,6 +12,6 @@
 
 **工程**　[基础模型](production/model/Tlipoca_v02.cmo3) · [人物 PSD](production/psd/Tlipoca_v02.psd) · [手臂骨架与手势](production/model/ensemble/Arms.gltf) · [道具与装饰 PSD](production/psd/Tlipoca_Props.psd) · [动作与运行模型](production/model/export) · [网页互动素材](production/model/ensemble)
 
-独立 Cubism Viewer 可打开 `export/Tlipoca.model3.json` 查看基础绑定与动作曲线。完整效果请用网页预览。播放器将 glTF 手臂骨架绑定到 Cubism 肩点，按衣装切换袖子材质，并实时绘制小幽灵的轮廓与表情。衣装及眼型参数 `ParamOutfit` 和 `ParamEyeMode` 均使用 0 或 1 切换。
+独立 Cubism Viewer 可打开 `export/Tlipoca.model3.json` 查看基础绑定与动作曲线。完整效果请用网页预览。播放器将 glTF 手臂骨架绑定到 Cubism 肩点，按衣装切换袖子材质，并实时绘制小幽灵的轮廓与表情。女仆装的袖布与花边会跟随前臂和手腕的运动自然垂落、回摆。衣装及眼型参数 `ParamOutfit` 和 `ParamEyeMode` 均使用 0 或 1 切换。
 
 角色与原画来自骨钉工作室的[《犹格索托斯的庭院》](https://store.steampowered.com/app/2194530/)。仓库不含原始参考图和 Cubism Core。

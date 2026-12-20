@@ -130,7 +130,15 @@ function inspectHandoffs(){
     'ParamCheek','ParamMouthOpenY','ParamMouthForm','ParamBrowLY','ParamBrowRY'])];
   const params={ids,minimumValues:ids.map(()=>-90),maximumValues:ids.map(()=>90),values:[]};
   let scene,frames=0,pairs=0,previous;
-  const player=createPlayer({parameters:params},motions,(_,cue)=>{scene=cast.prepare(cue)},reactions);
+  const update=rig.maidSleeves();
+  const player=createPlayer({parameters:params},motions,(dt,cue)=>{
+    scene=cast.prepare(cue);
+    update(scene,dt,cue.seek);
+    for(const {cloth} of scene.arms){
+      assert(Math.hypot(...cloth.rim)<=72&&Math.hypot(...cloth.fold)<=42);
+      assert(Math.abs(Math.hypot(...cloth.axis)-1)<.00001);
+    }
+  },reactions);
   player.state.hold=true;
   const metrics={};
   for(const from of Object.keys(reactions))for(const to of Object.keys(reactions)){
@@ -150,6 +158,7 @@ function inspectHandoffs(){
       if(i){
         measure('wristStep',Math.max(...arms.map((a,j)=>span(a,previous.arms[j]))));
         measure('ghostStep',Math.hypot(p.x-previous.p.x,p.y-previous.p.y));
+        measure('rimStep',Math.max(...arms.map((a,j)=>dist(a.cloth.rim,previous.arms[j].cloth.rim))));
         measure('hemStep',Math.max(...arms.map((a,j)=>Math.abs(a.drape-previous.arms[j].drape))));
       }
       previous={arms,p};
@@ -159,6 +168,7 @@ function inspectHandoffs(){
   }
   console.log({pairs,frames,metrics});
   assert(metrics.minHandGap[0]>24&&metrics.minWristGap[0]>115);
+  assert(metrics.rimStep[0]<16);
   assert(metrics.wristStep[0]<26&&metrics.ghostStep[0]<42&&metrics.hemStep[0]<.03);
   // Seeded rapid clicks during approach, transfer and settling.
   let top=0,step=0,drift=0,active=0;

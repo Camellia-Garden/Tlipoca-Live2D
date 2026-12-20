@@ -6,8 +6,8 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {build,output}=require('../production/preview/build-offline.cjs');
 // Optional paired close-up. Supply an offline page built at the previous revision.
-const compare=process.env.TLIPOCA_V06_HTML;
-const file=path.join(__dirname,'../production/preview',compare?'Sleeves-v06-v07.mp4':'Tlipoca-v07.mp4');
+const compare=process.env.TLIPOCA_V07_HTML;
+const file=path.join(__dirname,'../production/preview',compare?'Sleeves-v07-v08.mp4':'Tlipoca-v08.mp4');
 async function record(){
   build();
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
@@ -51,16 +51,16 @@ async function record(){
         before.tlipoca.player.stop();
         src.style.cssText=old.style.cssText='width:544px;height:724px';
       }
-      const panels=before?['Idle','Vow','Grab','Butterfly']:['Shy','Reap','Read','Happy'];
+      const panels=before?['Reach','Vow']:['Shy','Reap','Read','Happy'];
       const bg=ctx.createLinearGradient(0,0,1080,720);
       bg.addColorStop(0,'#b2a7b1');bg.addColorStop(1,'#746e84');
       const durations={};
       for(const [id,[ref]] of Object.entries(tlipocaFiles.Motions))
         durations[id]=(await (await fetch(ref.File)).json()).Meta.Duration;
-      const counts=panels.map(id=>id==='Idle'?100:Math.round(durations[id]*60)+18);
+      const counts=panels.map(id=>Math.round(durations[id]*60)+18);
       // Record the real live hand-off while switching grips and reaching for the companion.
-      if(!before){panels.push('Hold');counts.push(900)}
-      const transition=new Map([[0,'Cuddle'],[155,'Spin'],[220,'Sulky'],[292,'Grab'],
+      panels.push('Hold');counts.push(900);
+      const transition=new Map([[0,'Cuddle'],[155,'Shy'],[236,'Grab'],[318,'Read'],
         [392,'Vow'],[493,'Butterfly'],[595,'Reach'],[698,'Cuddle']]);
       const total=counts.reduce((sum,n)=>sum+n,0);
       let frame=0;
@@ -69,32 +69,34 @@ async function record(){
         ctx.fillStyle=bg;ctx.fillRect(0,0,1080,800);
         ctx.fillStyle='#24222b';ctx.fillRect(0,720,1080,80);
         p.values[mode]=Number(!before&&[1,3,6,8].includes(pair));
-        if(id==='Hold'){
+        if(id==='Hold')for(const view of before?[before,window]:[window]){
+          const actor=view.tlipoca.player;
           if(!n){
-            player.sample(t);player.state.hold=true;player.state.auto=false;
+            actor.sample(t);actor.state.hold=true;actor.state.auto=false;
           }
-          if(transition.has(n))player.play(transition.get(n));
-          if(n===810)document.querySelector('#reset').click();
-          player.tick(t*1000);
+          if(transition.has(n))actor.play(transition.get(n));
+          if(n===810)view.document.querySelector('#reset').click();
+          actor.tick(t*1000);
         }
         [0,1].forEach(i=>{
           const length=durations[id],time=at;
           if(before){
             const c=i?src:old;
             const actor=i?player:before.tlipoca.player;
-            actor.sample(t,time<length&&id!=='Idle'?id:'',time,1/60);
+            if(id!=='Hold')actor.sample(t,time<length?id:'',time,1/60);
             const unit=Math.min(c.width/1402,c.height/1842);
             ctx.save();ctx.beginPath();ctx.rect(i*540,0,540,720);ctx.clip();
-            ctx.drawImage(c,c.width/2-546*unit,c.height-1376*unit,1032*unit,1376*unit,540*i,0,540,720);
+            ctx.drawImage(c,c.width/2-510*unit,c.height-1376*unit,1032*unit,1376*unit,540*i,0,540,720);
             ctx.restore();
             ctx.textAlign='center';ctx.textBaseline='middle';
             ctx.font='600 27px Microsoft YaHei';ctx.fillStyle=i?'#ffced1':'#e1dde4';
-            ctx.fillText((i?'v07':'v06')+'   /   '+(reactions[id]?.label||'待机'),270+i*540,760);
+            ctx.fillText((i?'v08':'v07')+'   /   '+(id==='Hold'?'连续换动作':reactions[id].label),270+i*540,760);
             return;
           }
           p.values[outfit]=i;
           if(id==='Hold')tlipoca.draw();
-          else player.sample(t,time<length?id:'',time,i===0?1/60:0);
+          else if(!i)player.sample(t,time<length?id:'',time,1/60);
+          else tlipoca.draw();
           ctx.drawImage(src,540*i,0,540,720);
           ctx.textAlign='center';ctx.textBaseline='middle';
           ctx.font='600 28px Microsoft YaHei';ctx.fillStyle='#fff6f3';
