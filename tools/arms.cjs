@@ -1,6 +1,7 @@
 // Test the same glTF joints and moving ghost as the player. See tools/face.cjs
 // for independent root registration on deformed Cubism geometry in the browser.
 const assert=require('node:assert/strict');
+const {gestureAmount,createPlayer}=require('../production/preview/animation.js');
 const fs=require('node:fs');
 const validator=require('gltf-validator');
 const {loadArms}=require('../production/preview/armature.js');
@@ -15,10 +16,47 @@ const model={canvasinfo:{PixelsPerUnit:1,CanvasOriginX:0,CanvasOriginY:0},
   drawables:{ids:['Eye_Normal','Eye_Fixed','Maid_Bow','Maid_Dress','Ghost','Reaper_Cape'],
     vertexPositions:Array(6).fill(new Float32Array([0,0,5000,0,0,-5000])),indices:Array(6).fill([0,1,2])}};
 const cast=createCast(model,parts,reactions,(rect,...args)=>assert(rect&&args.every(Number.isFinite)),rig);
-const ease=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
 const dist=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
 const span=(a,b)=>Math.hypot(a.wx-b.wx,a.wy-b.wy);
+// Project the skinned cloth itself, not just the wrist or a bounding box
+// around both arms. The two bells overlap while the hands stay separate.
+function profile(side){
+  const shell=rig.g.meshes[side].primitives[0],a=shell.attributes;
+  const pos=rig.data(a.POSITION),fall=rig.data(shell.targets[0].POSITION);
+  const joint=rig.data(a.JOINTS_0),weights=rig.data(a.WEIGHTS_0);
+  const {matrices:m,drape}=rig.sample('',0,side),pivot=side?830:498;
+  assert.equal(drape,1);
+  const widths=[];
+  for(let j=0;j<pos.length/3;j+=73){
+    const projected=[],flat=[];
+    for(let i=j;i<j+73;i++){
+      const b=joint[i*4]*16;
+      assert.equal(weights[i*4],1);
+      const [x,y,z]=[0,1,2].map(k=>pos[i*3+k]+fall[i*3+k]*drape);
+      const v=k=>x*m[b+k]+y*m[b+k+4]+z*m[b+k+8]+m[b+k+12];
+      projected.push(pivot+(1000*v(0)-pivot)*5.6/(5.6-v(2)));
+      flat.push(pos[i*3]*1000);
+    }
+    widths.push(Math.round(Math.max(...projected)-Math.min(...projected)));
+    if(j+73===pos.length/3)return {widths,min:Math.min(...projected),max:Math.max(...projected),
+      raisedWidth:Math.max(...flat)-Math.min(...flat)};
+  }
+}
+function handGap(l,r){
+  let min=Infinity;
+  for(const a of l.positions.slice(9))for(const b of r.positions.slice(9))
+    min=Math.min(min,Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])*1000);
+  return min;
+}
 function inspect(){
+  const [left,right]=[0,1].map(profile);
+  const overlap=left.max-right.min;
+  for(const {widths:w,raisedWidth} of [left,right]){
+    assert(w[1]>100&&w[1]<130&&w[7]>175&&w[7]<212&&w.at(-1)>296&&w.at(-1)<333);
+    assert(w.every((v,i)=>!i||v>=w[i-1]-1)&&raisedWidth>275&&raisedWidth<305);
+  }
+  assert(overlap>92&&overlap<143);
+  console.log({profile:left.widths,raised:left.raisedWidth,overlap});
   for(const id of ['maidUpper','maidBell','reaperUpper','reaperBell','knuckles','surprised','shyGhost','puffed','dizzy','squint'])
     assert(!parts[id],id+' obsolete sprite');
   for(const mesh of rig.g.meshes){
@@ -33,7 +71,7 @@ function inspect(){
     }
     assert.equal(new Set(parent.map(find)).size,1);
   }
-  let frames=0,maxWristStep=0,maxGhostStep=0,maxTailStep=0,minClearance=Infinity,maxBoneError=0;
+  let minHandGap=Infinity,frames=0,maxWristStep=0,maxGhostStep=0,maxTailStep=0,minClearance=Infinity,maxBoneError=0;
   for(const [action,{onset,release,gesture}] of Object.entries(reactions)){
     const length=require('../production/model/export/'+clips[action][0].File).Meta.Duration;
     for(const outfit of [0,1]){
@@ -41,16 +79,20 @@ function inspect(){
       let previous;
       for(let i=0;i<=Math.round(length*60);i++){
         frames++;
-        const time=i/60,amount=ease(time/onset)*ease((length-time)/release);
-        const scene=cast.prepare({time,action,elapsed:time,length,layers:[{name:action,amount}]});
+        const time=i/60,amount=gestureAmount(time,length,{onset,release});
+        const scene=cast.prepare({time,action,elapsed:time,length,layers:[{name:action,amount,returning:time>length-release}]});
         cast.lining();cast.underlay();cast.behind();cast.render();
         const {arms,spirit:p}=scene,[l,r]=arms;
         const label=[action,outfit,i].join(' ');
-        assert(r.wx>l.wx,label+' crossed wrists');
-        if(gesture==='shy'||gesture==='palms')assert(r.wx-l.wx>192,label+' crossed cuffs');
+        assert(r.wx-l.wx>115,label+' crossed wrists');
+        if(amount>.9&&(gesture==='shy'||gesture==='palms'))assert(r.wx-l.wx>192,label+' crossed cuffs');
         const gap=dist(l.positions[9],r.positions[9])*1000;
         minClearance=Math.min(minClearance,gap);
-        assert(gap>190,label+' wrist clearance '+gap);
+        // Neutral wrists meet under the overlapping cloth. Protect the fingers as well.
+        const apart=handGap(l,r);
+        minHandGap=Math.min(apart,minHandGap);
+        assert(apart>24,label+' hands collided '+apart);
+        assert(gap>150,label+' wrist clearance '+gap);
         for(const arm of arms){
           const {positions:m,matrices}=arm;
           assert(matrices.every(Number.isFinite));
@@ -73,10 +115,80 @@ function inspect(){
       }
     }
   }
-  console.log({frames,minClearance,maxWristStep,maxBoneError,maxGhostStep,maxTailStep});
+  console.log({frames,minHandGap,minClearance,maxWristStep,maxBoneError,maxGhostStep,maxTailStep});
+}
+// Run the real player clock from each held pose to every other pose,
+// including changes between a two-handed grip and hanging sleeves.
+function inspectHandoffs(){
+  const button={addEventListener(){},setAttribute(){}};
+  global.document={querySelector:()=>button,querySelectorAll:()=>[],getElementById:()=>button,addEventListener(){}};
+  global.window={addEventListener(){}};
+  global.requestAnimationFrame=()=>0;
+  const motions=Object.fromEntries(Object.entries(clips).map(([id,[ref]])=>
+    [id,require('../production/model/export/'+ref.File)]));
+  const ids=[...new Set([...motions.Idle.Curves.map(c=>c.Id),
+    'ParamCheek','ParamMouthOpenY','ParamMouthForm','ParamBrowLY','ParamBrowRY'])];
+  const params={ids,minimumValues:ids.map(()=>-90),maximumValues:ids.map(()=>90),values:[]};
+  let scene,frames=0,pairs=0,previous;
+  const player=createPlayer({parameters:params},motions,(_,cue)=>{scene=cast.prepare(cue)},reactions);
+  player.state.hold=true;
+  const metrics={};
+  for(const from of Object.keys(reactions))for(const to of Object.keys(reactions)){
+    if(from===to)continue;
+    pairs++;
+    player.sample(0,from,2.3);
+    player.play(to);
+    for(let i=0;i<=80;i++){
+      frames++;
+      player.tick(i*1000/60);
+      const {arms,spirit:p}=scene,[l,r]=arms;
+      const measure=(key,value,min=false)=>{
+        if(!metrics[key]||(min?value<metrics[key][0]:value>metrics[key][0]))metrics[key]=[value,from,to,i];
+      };
+      measure('minHandGap',handGap(l,r),true);
+      measure('minWristGap',r.wx-l.wx,true);
+      if(i){
+        measure('wristStep',Math.max(...arms.map((a,j)=>span(a,previous.arms[j]))));
+        measure('ghostStep',Math.hypot(p.x-previous.p.x,p.y-previous.p.y));
+        measure('hemStep',Math.max(...arms.map((a,j)=>Math.abs(a.drape-previous.arms[j].drape))));
+      }
+      previous={arms,p};
+    }
+    assert.equal(scene.layers.length,1);
+    assert.equal(scene.layers[0].name,to);
+  }
+  console.log({pairs,frames,metrics});
+  assert(metrics.minHandGap[0]>24&&metrics.minWristGap[0]>115);
+  assert(metrics.wristStep[0]<26&&metrics.ghostStep[0]<42&&metrics.hemStep[0]<.03);
+  // Seeded rapid clicks during approach, transfer and settling.
+  let top=0,step=0,drift=0,active=0;
+  let seed=2;
+  const random=k=>{seed=(seed*16807)%2147483647;return Math.floor(seed/2147483647*k)};
+  for(let repeat=0;repeat<28;repeat++){
+    const actions=Object.keys(reactions);
+    player.sample(0);
+    let when=0;
+    for(let i=0;i<=380;i++){
+      if(i===when){
+        player.play(actions[random(actions.length)]);
+        when+=9+random(49);
+      }
+      player.tick(i*1000/60);
+      const {arms,spirit:p}=scene;
+      if(i){
+        step=Math.max(step,...arms.map((a,j)=>span(a,previous.arms[j])));
+        drift=Math.max(drift,Math.hypot(p.x-previous.p.x,p.y-previous.p.y));
+        top=Math.max(top,...arms.map((a,j)=>Math.abs(a.drape-previous.arms[j].drape)));
+        active=Math.max(active,scene.layers.length);
+      }
+      previous={arms,p};
+    }
+  }
+  console.log({interruptedFrames:28*381,wristStep:step,ghostStep:drift,hemStep:top,active});
+  assert(step<26&&drift<42&&top<.07);
 }
 validator.validateString(source).then(({issues,info})=>{
   console.log('glTF',issues.numErrors,'errors',issues.numWarnings,'warnings',info.totalVertexCount,'vertices');
   assert.equal(issues.numErrors+issues.numWarnings,0);
-  inspect();
+  inspect();inspectHandoffs();
 }).catch(e=>{console.error(e);process.exitCode=1});

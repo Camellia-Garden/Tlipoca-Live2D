@@ -18,26 +18,49 @@ export function loadArms(g){
     const {keys,values}=track;
     const h=t*(keys.length-1),i=Math.min(keys.length-2,Math.floor(h)),w=h-i;
     const q=Array.from({length:size},(_,j)=>values[size*i+j]*(1-w)+values[size*i+size+j]*w);
-    if(size===3)return q;
+    if(size!==4)return q;
     const len=Math.hypot(...q);
     return q.map(x=>x/len);
   }
   const rotate=(q,v)=>product(product(q,[...v,0]),[-q[0],-q[1],-q[2],q[3]]).slice(0,3);
   const add=(v,b)=>v.map((x,i)=>x+b[i]);
-  const skins=g.skins.map(skin=>({bind:data(skin.inverseBindMatrices),bones:skin.joints.map((node,i)=>({
+  const skins=g.skins.map(skin=>({mesh:g.nodes.findIndex(n=>n.skin===g.skins.indexOf(skin)),bind:data(skin.inverseBindMatrices),bones:skin.joints.map((node,i)=>({
     node,parent:skin.joints.indexOf(parents[node]),...g.nodes[node],index:i
   }))}));
-  function sample(gesture,t,side,time=0){
-    const {bind,bones}=skins[side],clip=tracks.get(gesture);
+  // Interpolate local transforms before forward kinematics. Mixing the
+  // projected vertices would shorten the arm half way through a large turn.
+  function combine(samples,side,time=0){
+    const {bind,bones,mesh}=skins[side];
+    const tracksAt=samples.map(v=>({...v,clip:tracks.get(v.gesture)}));
     const rotations=[],positions=[],matrices=new Float32Array(16*bones.length);
-    for(const {node,name,parent,rotation,translation,index:i} of bones){
-      let q=clip?key(clip.get('rotation'+node),t):rotation;
-      const positionTrack=clip?.get('translation'+node);
-      const delta=positionTrack?key(positionTrack,t,3):translation;
-      if(gesture==='wave'&&side===1&&i>0&&i<=9){
-        const a=t*(i===9?.14:i===1?.065:.065*(i-1)/8)*Math.sin(6.6*time-(i===9?.42:0));
-        q=product(q,[0,0,Math.sin(a),Math.cos(a)]);
+    const sign=side?1:-1;
+    const swing=Math.sin(2.31*time+side*.47)+.37*Math.sin(3.76*time-.6);
+    for(const {node,rotation,translation,index:i} of bones){
+      const sum=[0,0,0,0],delta=[0,0,0];
+      // Blend from the shoulder out to the fingertips. Never offset a
+      // world-space endpoint separately from its parent joint.
+      const delay=i===0?0:i>=10?1:i===9 ? .74 : .41;
+      for(const {gesture,clip,u,mix:base,trail=base,returning} of tracksAt){
+        const mix=base+(trail-base)*delay;
+        const posTrack=clip?.get('translation'+node);
+        const r=posTrack?key(posTrack,u,3):translation;
+        for(let j=0;j<3;j++)delta[j]+=r[j]*mix;
+        let q=clip?key(clip.get('rotation'+node),u):rotation;
+        const active=gesture&&!(side===0&&['vow','wave'].includes(gesture)||side===1&&gesture==='cuff');
+        const wave=gesture==='wave'&&side===1;
+        const arc=Math.sin(Math.PI*u);
+        if(active&&i<=9){
+          const joint=i===0?0:i===1||i===9?1:(i-1)/8;
+          const waveAngle=wave?u*(i===9 ? .13 : .057*joint)*Math.sin(6.4*time-(i===9 ? .52 : 0)):0;
+          const sway=(i===9 ? .019 : i===0 ? .008 : .009*joint)*swing*u;
+          const flick=sign*arc*(.025-.077*(returning||0))*(i===9?1:i===0 ? .25 : -joint*.35);
+          const a=waveAngle+sway+flick;
+          q=product(q,[0,0,Math.sin(a),Math.cos(a)]);
+        }
+        for(let j=0;j<4;j++)sum[j]+=q[j]*mix;
       }
+      const len=Math.hypot(...sum),q=sum.map(x=>x/len);
+      const parent=bones[i].parent;
       const pos=positions[i]=parent<0?delta:add(positions[parent],rotate(rotations[parent],delta));
       const world=rotations[i]=parent<0?q:product(rotations[parent],q);
       const [x,y,z,w]=world;
@@ -46,9 +69,15 @@ export function loadArms(g){
         2*(x*y-w*z),1-2*(z*z+x*x),2*(y*z+w*x),0,
         2*(x*z+w*y),2*(y*z-w*x),1-2*(y*y+x*x),0,...p,1],16*i);
     }
-    return {matrices,positions,rotations};
+    const drape=tracksAt.reduce((v,{clip,u,mix:base,trail=base})=>{
+      const mix=.22*base+.78*trail;
+      const track=clip?.get('weights'+mesh);
+      return v+mix*(track?key(track,u,1)[0]:g.meshes[side].weights[0]);
+    },0);
+    return {matrices,positions,rotations,drape};
   }
-  return {g,data,sample};
+  const sample=(gesture,u,side,time)=>combine([{gesture,u,mix:1}],side,time);
+  return {g,data,sample,combine};
 }
 
 export function armPainter(gl,rig){
@@ -61,7 +90,8 @@ export function armPainter(gl,rig){
   }
   compile(gl.VERTEX_SHADER,`
   precision highp float;
-  attribute vec3 point,normal;
+  attribute vec3 point,normal,fall,fallNormal;
+  uniform float drape,reaper,material,drag;
   attribute vec2 tex;
   attribute vec4 joint,weight;
   uniform mat4 pose[24];
@@ -74,15 +104,20 @@ export function armPainter(gl,rig){
   varying float depth;
   void main(){
     mat4 M=pose[int(joint.x)]*weight.x+pose[int(joint.y)]*weight.y;
-    vec3 v=(M*vec4(point,1.)).xyz*1000.;
-    vec3 n=normalize(mat3(M)*normal);
+    vec3 v=(M*vec4(point+fall*drape,1.)).xyz*1000.;
+    vec3 n=normalize(mat3(M)*(normal+fallNormal*drape));
     mat2 rot=mat2(base.zw,-base.w,base.z);
     N=vec3(rot*vec2(n.x,-n.y),n.z);
     uv=tex;
     depth=v.z;
     vec2 xy=rot*(vec2(v.x,-v.y)-pivot);
     // A long portrait lens. The wrist, hand and trim use the same projection.
+    float hem=material==2.?0.:smoothstep(-.95,0.,tex.y);
+    // Gravity collects the loose fabric below the wrist. The outer hem
+    // follows a little later than the hand during a lift or a release.
+    xy.y+=hem*(1.-drape)*(14.+drag);
     xy=base.xy+xy*(5600./(5600.-v.z))+N.xy*stroke;
+    v.z-=reaper*drape*228.;
     gl_Position=vec4((xy)*factor+vec2(-1.,1.),(150.-v.z+stroke*1.9)/1250.,1.);
   }`);
   compile(gl.FRAGMENT_SHADER,`
@@ -90,7 +125,7 @@ export function armPainter(gl,rig){
   varying vec3 N;
   varying float depth;
   varying vec2 uv;
-  uniform float material,stroke,reaper;
+  uniform float material,stroke,reaper,drape;
   void main(){
     vec3 n=normalize(N);
     float d=dot(n,normalize(vec3(-.43,-.59,.86)));
@@ -107,11 +142,12 @@ export function armPainter(gl,rig){
     float valley=.09*sin(3.*a)+.32*sin(9.*y+a);
     float fold=1.-smoothstep(-.78,-.68,f+notch+.53*min(gather,.4)+valley);
     float seam=1.-smoothstep(-.98,-.95,f+notch);
-    float tuck=smoothstep(.48,.54,cos(4.*a+18.*gather))*(1.-smoothstep(.01,.23,gather));
+    float tuck=(1.-drape)*smoothstep(.48,.54,cos(4.*a+18.*gather))*(1.-smoothstep(.01,.23,gather));
     float light=dot(n,normalize(vec3(-.55,-.78,.65)));
     float shadow=1.-smoothstep(.10,.17,light);
+    fold=mix(fold,1.-smoothstep(-.80+.22*y,-.67+.15*y,cos(9.*a+.22*y+.3*sin(4.*a))),drape);
     float cloth=.987-.143*(1.-edge)-.068*fold-.044*seam-.060*shadow+.015*d;
-    cloth-=.105*(1.-smoothstep(-1.67,-1.34,y));
+    cloth-=.135*(1.-smoothstep(-1.67,-1.34,y));
     cloth-=.055*tuck+.028*(1.-smoothstep(.02,.22,gather));
     cloth-=.045*(1.-smoothstep(.04,.30,gather))*shadow;
     float silk=1.-smoothstep(-.57,-.44,cos(9.*a+.34*sin(4.*a)));
@@ -126,7 +162,8 @@ export function armPainter(gl,rig){
       ink=vec3(.53,.32,.30);
     }else if(material==3.){
       float lip=smoothstep(.038,.11,uv.y);
-      vec3 rose=mix(vec3(.78,.486,.51),vec3(1.,.822,.84),lip);
+      vec3 rose=mix(vec3(.57,.32,.37),vec3(1.,.825,.846),lip);
+      rose*=1.-.20*(1.-smoothstep(.042,.064,uv.y));
       col=mix(rose,vec3(.28,.067,.103)+vec3(.22,.028,.04)*lip,reaper)*(.875+.125*(1.-silk));
     }else if(material==4.){
       col=mix(vec3(.64,.477,.52),vec3(.79,.157,.222),reaper);
@@ -137,15 +174,15 @@ export function armPainter(gl,rig){
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   const u=k=>gl.getUniformLocation(program,k);
-  const slots=['point','normal','tex','joint','weight'].map(k=>gl.getAttribLocation(program,k));
+  const slots=['point','normal','tex','joint','weight','fall','fallNormal'].map(k=>gl.getAttribLocation(program,k));
   const {g,data}=rig;
   const upload=(type,d)=>{
     const b=gl.createBuffer();gl.bindBuffer(type,b);gl.bufferData(type,d,gl.STATIC_DRAW);return b;
   };
-  const meshes=g.meshes.map(m=>m.primitives.map(({material,attributes,indices})=>{
-    const buffers=['POSITION','NORMAL','TEXCOORD_0','JOINTS_0','WEIGHTS_0'].map((k,i)=>{
-      const a=data(attributes[k]);
-      return [upload(gl.ARRAY_BUFFER,a),[3,3,2,4,4][i],i===3?gl.UNSIGNED_SHORT:gl.FLOAT];
+  const meshes=g.meshes.map(m=>m.primitives.map(({material,attributes,indices,targets})=>{
+    const buffers=['POSITION','NORMAL','TEXCOORD_0','JOINTS_0','WEIGHTS_0','POSITION','NORMAL'].map((k,i)=>{
+      const a=data(i<5?attributes[k]:targets[0][k]);
+      return [upload(gl.ARRAY_BUFFER,a),[3,3,2,4,4,3,3][i],i===3?gl.UNSIGNED_SHORT:gl.FLOAT];
     });
     return {material,buffers,idx:upload(gl.ELEMENT_ARRAY_BUFFER,data(indices)),count:data(indices).length};
   }));
@@ -156,6 +193,8 @@ export function armPainter(gl,rig){
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);
     for(const slot of slots)gl.enableVertexAttribArray(slot);
     for(const [index,r] of scene.arms.entries()){
+      gl.uniform1f(u('drag'),r.drag);
+      gl.uniform1f(u('drape'),r.drape);
       gl.uniform4f(u('base'),r.origin[0]-origin[0],r.origin[1]-origin[1],...r.rotation);
       gl.uniform2f(u('pivot'),index?830:498,951);
       gl.uniformMatrix4fv(u('pose[0]'),false,r.matrices);

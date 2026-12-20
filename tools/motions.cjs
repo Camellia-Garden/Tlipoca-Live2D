@@ -125,6 +125,10 @@ const pairs=[
  ['Reach','招手','smile','shyGhost','wave',-14,-4,6,.52,.33,4.8]
 ];
 const reactions={};
+// Hands anticipate the lighter gestures and take longer to settle with a prop.
+const pacing={shy:[1.48,1.42],cat:[1.66,1.58],vow:[1.39,1.47],grip:[1.83,1.69],
+  cuff:[1.59,1.52],hug:[1.66,1.62],blade:[1.82,1.74],palms:[1.59,1.5],
+  book:[1.78,1.67],wave:[1.41,1.48]};
 for(const [name,label,mouth,ghost,gesture,tilt,lean,pitch,x,y,duration] of pairs){
   if(!Number.isFinite(duration))throw Error('Invalid pairing '+name);
   const quick=['Grab','Pinch','Fluster','Amazed','Nervous','Sulky'].includes(name);
@@ -147,8 +151,8 @@ for(const [name,label,mouth,ghost,gesture,tilt,lean,pitch,x,y,duration] of pairs
     form:t=>face*envelope(t),
     mouth:t=>(mouth==='laugh' ? .84:mouth==='round' ? .52:mouth==='tiny' ? .19:0)*envelope(t)
   });
-  reactions[name]={label,mouth,ghost,gesture,onset:gesture?Math.max(onset,gesture==='grip'?1.78:1.54):onset,
-    release:gesture?(gesture==='grip'?1.72:1.48):release};
+  const [rise,fall]=pacing[gesture]||[onset,release];
+  reactions[name]={label,mouth,ghost,gesture,onset:Math.max(onset,rise),release:fall};
 }
 const castDir=path.resolve(dir,'../ensemble');
 fs.mkdirSync(castDir,{recursive:true});

@@ -65,8 +65,8 @@ function pose(name,s,t){
   const k=Math.sin(Math.PI*t);
   // A reach goes forward first. Use an anatomical elbow pole rather than
   // rotating each sleeve through the centre of the chest.
-  const wrist=[-s*43*(1-t)+t*x+s*(name==='blade'&&s<0?12:36)*k,
-    646*(1-t)+t*y+34*Math.sin(2*Math.PI*t),224*(1-t)+t*z+239*k];
+  const wrist=[-s*92*(1-t)+t*x+s*(name==='blade'&&s<0?12:36)*k,
+    (651+3*s)*(1-t)+t*y+34*Math.sin(2*Math.PI*t),(222-29*s)*(1-t)+t*z+239*k];
   const radial=unit(wrist),len=Math.min(A+B-2,Math.hypot(...wrist));
   const pole=[s*(.055+.15*k+.355*t),1,-.88+.77*t];
   const down=unit(sub(pole,mul(radial,dot(radial,pole))));
@@ -123,8 +123,36 @@ function arm(s){
   const upper=joint('Upper',null,[0,0,0]),fore=joint('Forearm','Upper',[0,A,0]);
   for(let i=1;i<8;i++)joint('Elbow'+i,'Upper',[0,A-86+21.5*i,0]);
   const hand=joint('Wrist','Forearm',[0,F,0]);
-  const mesh={name:'Sleeve & hand.'+label,primitives:[]};
-  const surfaces=g.materials.map(()=>({pos:[],norm:[],uv:[],idx:[],bones:[],weights:[]}));
+  const neutral=pose('',s,0);
+  const mesh={weights:[1],extras:{targetNames:['Drape']},name:'Sleeve & hand.'+label,primitives:[]};
+  const surfaces=g.materials.map(()=>({pos:[],norm:[],drape:[],drapeNormals:[],uv:[],idx:[],bones:[],weights:[]}));
+  // Invert the neutral joint transforms once. The drape is a glTF morph
+  // in bind space, so it moves with the skin even during the first lift.
+  const rest=Object.keys(bones).map((name,i)=>{
+    const q=i===upper?neutral.Upper:product(neutral.Upper,neutral[name]);
+    const offset=neutral.offset[name];
+    const rel=offset?[offset[0]*1000,-offset[1]*1000,offset[2]*1000]:centres[i];
+    return {q,origin:add(root,rotate(neutral.Upper,rel))};
+  });
+  function drape(y,r,b,a,frill){
+    // Measurements of the vertical sleeves in the 1352 x 1770 portrait.
+    // The near (screen-left) panel overlaps the other across the apron.
+    const t=Math.min(1,Math.max(0,(y-88)/(F-95)));
+    const f=crease(a),c=Math.cos(a),z=Math.sin(a);
+    const hanging=frill||y>F-11;
+    const width=54+103*t,mid=664+s*(154-54*t)-7*t;
+    const radius=hanging?width*r/142:width;
+    const edge=37*z+14*Math.abs(z)+12*f-12*s*c;
+    const span=radius*(1+(.005+.018*t)*f);
+    const depth=(1-t)*18+t*(253-48*s)+(55+48*t)*z*(hanging?r/142:1);
+    const x=mid+span*c;
+    const h=y+951-109*t*t+(edge+6)*t**4;
+    const position=[root[0]+(x-root[0])*(1-depth/5600),951+(h-951)*(1-depth/5600),depth];
+    const {q,origin}=rest[b];
+    const bind=add(add(root,centres[b]),rotate(inv(q),sub(position,origin)));
+    const normal=rotate(inv(q),unit([c,-.16*t,z*(1+.54*t)]));
+    return {bind,normal};
+  }
   // A ring can carry two joint weights. The uncut surface passes through
   // seven corrective rotations around the elbow, even at full flexion.
   function loft(material,N,rows){
@@ -132,8 +160,16 @@ function arm(s){
     for(const [r,ring] of rows.entries())for(let j=0;j<=N;j++){
       const a=j/N*Math.PI*2,c=Math.cos(a),sn=Math.sin(a);
       const [x,y,z,rx,rz,b,b2=b,w=0,slope=0]=ring(a,c,sn);
-      m.pos.push(...xyz(add(root,[x+rx*c,y,z+rz*sn])));
-      m.norm.push(...unit([c,slope,sn*rx/rz]));
+      const point=add(root,[x+rx*c,y,z+rz*sn]),normal=unit([c,slope,sn*rx/rz]);
+      m.pos.push(...xyz(point));
+      m.norm.push(...normal);
+      if(material===2){
+        m.drape.push(0,0,0);m.drapeNormals.push(0,0,0);
+      }else{
+        const shape=drape(ring.height,ring.radius,b,a,material!==0);
+        m.drape.push(...xyz(sub(shape.bind,point)));
+        m.drapeNormals.push(...sub([shape.normal[0],-shape.normal[1],shape.normal[2]],normal));
+      }
       m.uv.push(j/N,(y-F)/400);
       const influence=b===b2?0:w;
       m.bones.push(b,influence?b2:0,0,0);m.weights.push(1-influence,influence,0,0);
@@ -144,24 +180,28 @@ function arm(s){
 
   const crease=a=>Math.cos(9*a+.35*Math.sin(4*a));
   function sleeve(y,r,b,slope=0,flute=0,hem=0){
-    return a=>{
+    const ring=a=>{
       const f=crease(a+.026*Math.sin(y*.007)),radius=r+flute*f;
-      return [0,y+hem*f,0,radius,radius,b,b,0,slope];
+      // The forearm hangs in a broad, flattened bell. A round cylinder
+      // makes the frill look like a small tight tube in a frontal view.
+      const aspect=1-.25*ease((y-A)/B);
+      return [0,y+hem*f,0,radius,radius*aspect,b,b,0,slope];
     };
+    return Object.assign(ring,{height:y,radius:r});
   }
-  const tube=[sleeve(-18,60,upper),sleeve(80,71,upper,.05,1.2),sleeve(149,69,upper,-.06,2),
-    sleeve(A-86,73,upper,.04,2)];
-  for(let j=1;j<8;j++)tube.push(sleeve(A-86+j*21.5,73+4*Math.sin(j*Math.PI/8),local['Elbow'+j],0,1));
-  tube.push(sleeve(A+86,76,fore,.06,2),
-    sleeve(A+175,85,fore,.115,3),sleeve(F-96,96,fore,.13,4,2),
-    sleeve(F-44,99,fore,.13,5,5),sleeve(F-7,103,fore,.16,5,8));
+  const tube=[sleeve(-18,58,upper),sleeve(80,61,upper,.05,1.2),sleeve(149,72,upper,.1,2),
+    sleeve(A-86,84,upper,.09,2)];
+  for(let j=1;j<8;j++)tube.push(sleeve(A-86+j*21.5,84+j*.75+3*Math.sin(j*Math.PI/8),local['Elbow'+j],0,1));
+  tube.push(sleeve(A+86,90,fore,.10,2),
+    sleeve(A+175,103,fore,.15,3),sleeve(F-159,116,fore,.17,4,1),
+    sleeve(F-96,128,fore,.18,4,3),sleeve(F-44,138,fore,.18,5,6),sleeve(F-7,142,fore,.18,5,10));
   loft(0,72,tube);
-  loft(4,72,[sleeve(F-9,103.8,fore,.14,5,8),sleeve(F-6,103.8,fore,.14,5,8)]);
-  loft(1,72,[sleeve(F-42,74,fore,0,5),sleeve(F-9,84,fore,.19,7,3),
-    sleeve(F+20,89,fore,.2,7,7),sleeve(F+47,91,fore,.24,7,7)]);
-  loft(3,72,[sleeve(F-7,103,fore,0,5,8),sleeve(F-21,70,fore,0,5,4)]);
-  loft(3,72,[sleeve(F+47,91,fore,0,7,7),sleeve(F+43,78,fore,0,8,5),
-    sleeve(F+22,53,fore,0,6,1),sleeve(F+17,39,fore,0,4,1),sleeve(F+6,10,fore,0,1)]);
+  loft(4,72,[sleeve(F-9,142.8,fore,.18,5,10),sleeve(F-6,142.8,fore,.18,5,10)]);
+  loft(1,72,[sleeve(F-42,110,fore,0,5),sleeve(F-9,119,fore,.19,7,3),
+    sleeve(F+20,130,fore,.20,7,7),sleeve(F+55,142,fore,.24,8,8)]);
+  loft(3,72,[sleeve(F-7,142,fore,0,5,10),sleeve(F-21,106,fore,0,5,4)]);
+  loft(3,72,[sleeve(F+55,142,fore,0,8,8),sleeve(F+43,120,fore,0,8,5),
+    sleeve(F+22,72,fore,0,6,1),sleeve(F+17,39,fore,0,4,1),sleeve(F+6,10,fore,0,1)]);
   function skin(y,x,z,rx,rz,b,b2=b,w=0,slope=0){
     return ()=>[x,F+y,z,rx,rz,b,b2,w,slope];
   }
@@ -181,11 +221,12 @@ function arm(s){
   for(const [material,m] of surfaces.entries()){
     const a={POSITION:accessor(m.pos,'VEC3',5126,true),NORMAL:accessor(m.norm,'VEC3'),
       TEXCOORD_0:accessor(m.uv,'VEC2'),JOINTS_0:accessor(m.bones,'VEC4',5123),WEIGHTS_0:accessor(m.weights,'VEC4')};
-    mesh.primitives.push({material,attributes:a,indices:accessor(m.idx,'SCALAR',5123)});
+    const targets=[{POSITION:accessor(m.drape,'VEC3',5126,true),NORMAL:accessor(m.drapeNormals,'VEC3')}];
+    mesh.primitives.push({material,attributes:a,indices:accessor(m.idx,'SCALAR',5123),targets});
   }
   const skinIndex=g.skins.push({joints,skeleton:bones.Upper,inverseBindMatrices:accessor(matrices,'MAT4')})-1;
-  g.scenes[0].nodes.push(g.nodes.push({name:mesh.name,skin:skinIndex,mesh:g.meshes.push(mesh)-1})-1);
-  const neutral=pose('',s,0);
+  const meshNode=g.nodes.push({name:mesh.name,skin:skinIndex,mesh:g.meshes.push(mesh)-1})-1;
+  g.scenes[0].nodes.push(meshNode);
   for(const name of Object.keys(bones)){
     const node=g.nodes[bones[name]];
     node.rotation=quat(neutral[name]);
@@ -193,6 +234,9 @@ function arm(s){
   }
   for(const clip of g.animations){
     const poses=Array.from({length:samples+1},(_,i)=>pose(clip.name,s,i/samples));
+    const drapeKeys=poses.map((_,i)=>target(clip.name,s)?1-ease(i/samples/.55):1);
+    const sampler=clip.samplers.push({input:timelines,output:accessor(drapeKeys,'SCALAR'),interpolation:'LINEAR'})-1;
+    clip.channels.push({sampler,target:{path:'weights',node:meshNode}});
     for(const [key,node] of Object.entries(bones)){
       const rotations=poses.map(p=>quat(p[key]));
       for(let i=1;i<rotations.length;i++)if(dot(rotations[i],rotations[i-1])<0)rotations[i]=mul(rotations[i],-1);
@@ -207,9 +251,9 @@ function arm(s){
   }
 }
 arm(-1);arm(1);
-for(const mesh of g.meshes)for(const {attributes,indices} of mesh.primitives){
+for(const mesh of g.meshes)for(const {attributes,indices,targets} of mesh.primitives){
   g.bufferViews[g.accessors[indices].bufferView].target=34963;
-  for(const a of Object.values(attributes))g.bufferViews[g.accessors[a].bufferView].target=34962;
+  for(const a of [...Object.values(attributes),...Object.values(targets[0])])g.bufferViews[g.accessors[a].bufferView].target=34962;
 }
 g.buffers.push({uri:'data:application/octet-stream;base64,'+Buffer.concat(bytes).toString('base64'),byteLength:offset});
 fs.writeFileSync(path.join(dir,'Arms.gltf'),JSON.stringify(g)+'\n');

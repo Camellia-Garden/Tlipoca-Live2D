@@ -109,18 +109,26 @@ export function createCast(model,regions,reactions,emit,rig){
       }
     }
   }
-  function drive(bone,gesture,a,t){
+  function drive(bone,samples,t){
     const dir=bone.dir,side=dir<0?0:1;
-    const u=a+dir*.026*Math.sin(Math.PI*a);
-    const rigPose=rig.sample(gesture,u,side,t);
+    const parts=samples.map(({name,amount,mix,trail,returning})=>{
+      const gesture=reactions[name]?.gesture;
+      const lead=['hug','grip','cat'].includes(gesture)?-dir:dir;
+      const u=gesture?amount+.063*lead*Math.sin(Math.PI*amount)*(1-1.65*(returning||0)):0;
+      return {gesture,u,mix,trail,returning};
+    });
+    const a=parts.reduce((v,p)=>v+p.u*p.mix,0);
+    const drag=parts.reduce((v,p)=>v+p.mix*Math.sin(Math.PI*p.u)*(23-43*(p.returning||0)),0)
+      +a*2.8*Math.sin(t*3.2+dir);
+    const rigPose=rig.combine(parts,side,t);
     const [root]=rigPose.positions,wrist=rigPose.positions[9];
     const reach=(wrist[0]-root[0])*1000;
-    const height=smooth((wrist[1]-root[1]+.646)/.85);
+    const height=smooth((wrist[1]-root[1]+.651+.003*dir)/.85);
     const lift=height*(34+6*Math.sin(3.4*t));
     const opening=Math.sin(Math.PI*height);
-    const dx=(reach+dir*43)*.126+dir*opening*13;
+    const dx=(reach+dir*92)*.126+dir*opening*13;
     const dy=-lift+5*Math.sin(2*Math.PI*height)+5*a*(1-smooth(height/.12));
-    return {bone,u,dx,dy,rigPose};
+    return {bone,u:a,drag,dx,dy,rigPose};
   }
   function solve(driver,body){
     const {bone,u,rigPose}=driver,{dir}=bone;
@@ -128,27 +136,27 @@ export function createCast(model,regions,reactions,emit,rig){
     const origin=[(ml+cl)/2,(mt+ct)/2];
     const [sx,sy]=body.local(...origin);
     const tip=body.point(sx+1,sy);
-    const {positions,matrices}=rigPose;
+    const {positions,matrices,drape}=rigPose;
     const project=([x,y,z])=>[sx+(x*1000-bone.x)*5.6/(5.6-z),sy+(-y*1000-bone.y)*5.6/(5.6-z)];
     const [x,y]=project(positions[1]),[wx,wy]=project(positions[9]);
     const [gx,gy]=project(positions[16]);
-    return {dir,u,sx,sy,x,y,wx,wy,gx,gy,positions,matrices,origin,rotation:[tip[0]-origin[0],tip[1]-origin[1]]};
+    return {dir,u,drape,drag:driver.drag,sx,sy,x,y,wx,wy,gx,gy,positions,matrices,origin,rotation:[tip[0]-origin[0],tip[1]-origin[1]]};
   }
   function prepare(cue){
     registerFace();
     const {layers,time,companion=[0,0,0]}=cue;
-    const name=layers[0]?.name,a=layers[0]?.amount||0;
-    const {gesture}=reactions[name]||{};
+    const primary=layers[0];
+    const samples=primary?.samples||[{name:primary?.name,amount:primary?.amount||0,mix:1,returning:primary?.returning}];
     const reaper=param('ParamOutfit')>.5;
-    const drives=bones.map(bone=>drive(bone,gesture,gesture?a:0,time));
+    const drives=bones.map(bone=>drive(bone,samples,time));
     dress(drives);
     const body=shoulder();
     const arms=drives.map(driver=>solve(driver,body));
     const [dx,dy,blink]=companion;
-    Object.assign(scene,{layers,time,dx,dy,wide:0,arms,reaper,blink});
-    const [gx,gy]=spirit();
-    if(gesture==='blade')scene.wide=smooth(a/.70);
-    scene.spirit=spiritPose(scene,body,head(),[gx,gy],reactions);
+    const cues=samples.filter(v=>v.name&&v.amount>0);
+    const wide=cues.reduce((f,v)=>f+(reactions[v.name].gesture==='blade'?v.mix*smooth(v.amount/.70):0),0);
+    Object.assign(scene,{layers:cues,time,dx,dy,wide,arms,reaper,blink});
+    scene.spirit=spiritPose(scene,body,head(),spirit(),reactions);
     return scene;
   }
   function lining(){
@@ -162,24 +170,24 @@ export function createCast(model,regions,reactions,emit,rig){
     if(!scene.arms.length||scene.reaper)return;
     waist()('apron',666,997,611,1,0,.5,0,810);
   }
-  function props(body,gesture,a){
+  function props(body,gesture,a,weight){
     const {arms,time:t}=scene,bob=Math.sin(t*3.4);
-    const prop=gesture==='book'?smooth((a-.68)/.275):smooth((a-.38)/.34);
+    const prop=(gesture==='book'?smooth((a-.68)/.275):smooth((a-.38)/.34))*smooth((weight-.35)/.55);
     if(gesture==='cat')body('kitten',(arms[0].wx+arms[1].wx)/2-8,arms[1].wy-98,335,prop,-.08+.025*bob);
     if(gesture==='book'){
       const [left,right]=arms;
       const angle=Math.atan2(right.wy-left.wy,right.wx-left.wx);
       body('book',(left.wx+right.wx)/2,(left.wy+right.wy)/2-112,654,prop,angle+.011*bob);
     }
-    if(gesture==='blade')scythe(body,a,false);
+    if(gesture==='blade')scythe(body,a,false,weight);
 
   }
-  function scythe(body,a,behind){
+  function scythe(body,a,behind,weight){
     const [l,r]=scene.arms;
     // Measure both observed grips. Use their slope for the pole and blade.
     const high=[r.gx,r.gy],low=[l.gx,l.gy];
     const shaft=Math.atan2(high[0]-low[0],low[1]-high[1]);
-    const alpha=smooth((a-.56)/.29);
+    const alpha=smooth((a-.56)/.29)*smooth((weight-.35)/.55);
     if(!behind){
       const span=Math.hypot(high[0]-low[0],high[1]-low[1]);
       body('pole',high[0],high[1],35,alpha,shaft,.5,300/(span+878),span+878);
@@ -190,20 +198,19 @@ export function createCast(model,regions,reactions,emit,rig){
     body('blade',high[0]+bx*c-by*s,high[1]+bx*s+by*c,1900*1.05,alpha,angle);
   }
   function behind(){
-    const cue=scene.layers[0];
-    if(cue&&reactions[cue.name].gesture==='blade')scythe(shoulder(),cue.amount,true);
+    for(const cue of scene.layers)if(reactions[cue.name].gesture==='blade')scythe(shoulder(),cue.amount,true,cue.mix);
   }
   function render(){
     const face=head(),body=shoulder(),{x:gx,y:gy}=scene.spirit;
     const t=scene.time,sin=Math.sin;
 
-    for(const {name,amount:a,weights} of scene.layers){
+    for(const {name,amount:phase,mix:weight} of scene.layers){
+      const a=phase*weight;
       const {gesture,ghost}=reactions[name];
-      const arrive=smooth(a),lift=1-a,bob=sin(t*3.4);
-      const mix=weights||{[name]:1};
-      const accent=id=>a*(mix[id]||0);
-      const lips=(m,b)=>face(m,665,574,m==='smile'?90:77,a*b);
-      for(const [id,w] of Object.entries(mix))lips(reactions[id].mouth,w);
+      const arrive=smooth(phase)*weight,lift=1-phase,bob=sin(t*3.4);
+      const accent=id=>name===id?a:0;
+      const m=reactions[name].mouth;
+      face(m,665,574,m==='smile'?90:77,a);
       if(name==='Dismay'){
         face('shade',669,406,360,.9*a);face('stress',846,305,80,a);
       }
@@ -213,7 +220,7 @@ export function createCast(model,regions,reactions,emit,rig){
           face('tear',665+side*(100+7*f),490+f*70,15,Math.sin(f*Math.PI)*accent('Moved'),-side*.13);
         }
       }
-      props(body,gesture,a);
+      props(body,gesture,phase,weight);
       if(accent('Sulky'))face('anger',391,360+9*bob,97,accent('Sulky'),-.1);
       if(accent('Dream'))face('heart',885,500-14*bob,56,accent('Dream'),.18);
       if(name==='Butterfly'){
@@ -227,7 +234,7 @@ export function createCast(model,regions,reactions,emit,rig){
         }
       }
       const floating=frame(()=>[gx,gy],()=>[gx+1,gy],0,0)();
-      const shy=scene.spirit.shy;
+      const shy=ghost==='shyGhost'?scene.spirit.shy*weight:0;
       if(shy)floating('heart',name==='Reach'?67:-112,-163+11*bob,53,shy,-.25);
       if(ghost==='shine'){
         for(let i=0;i<3;i++){

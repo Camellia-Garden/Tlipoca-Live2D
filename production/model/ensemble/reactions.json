@@ -4,72 +4,72 @@
     "mouth": "worry",
     "ghost": "shyGhost",
     "gesture": "shy",
-    "onset": 1.54,
-    "release": 1.48
+    "onset": 1.48,
+    "release": 1.42
   },
   "Happy": {
     "label": "抱黑猫",
     "mouth": "smile",
     "ghost": "normal",
     "gesture": "cat",
-    "onset": 1.54,
-    "release": 1.48
+    "onset": 1.66,
+    "release": 1.58
   },
   "Vow": {
     "label": "抚胸",
     "mouth": "tiny",
     "ghost": "normal",
     "gesture": "vow",
-    "onset": 1.54,
-    "release": 1.48
+    "onset": 1.39,
+    "release": 1.47
   },
   "Grab": {
     "label": "提尾巴",
     "mouth": "worry",
     "ghost": "surprised",
     "gesture": "grip",
-    "onset": 1.78,
-    "release": 1.72
+    "onset": 1.83,
+    "release": 1.69
   },
   "Pinch": {
     "label": "捏尾巴",
     "mouth": "pout",
     "ghost": "squint",
     "gesture": "grip",
-    "onset": 1.78,
-    "release": 1.72
+    "onset": 1.83,
+    "release": 1.69
   },
   "Dismay": {
     "label": "无语",
     "mouth": "tiny",
     "ghost": "gloom",
     "gesture": "cuff",
-    "onset": 1.54,
-    "release": 1.48
+    "onset": 1.59,
+    "release": 1.52
   },
   "Cuddle": {
     "label": "抱紧",
     "mouth": "smile",
     "ghost": "content",
     "gesture": "hug",
-    "onset": 1.54,
-    "release": 1.48
+    "onset": 1.66,
+    "release": 1.62
   },
   "Spin": {
     "label": "晕乎乎",
     "mouth": "tiny",
     "ghost": "dizzy",
     "gesture": "hug",
-    "onset": 1.54,
-    "release": 1.48
+    "onset": 1.66,
+    "release": 1.62
   },
   "Sulky": {
     "label": "气鼓鼓",
     "mouth": "pout",
     "ghost": "puffed",
     "gesture": "hug",
-    "onset": 1.54,
-    "release": 1.48
+    "onset": 1.66,
+    "release": 1.62
   },
   "Amazed": {
     "label": "星星眼",
@@ -84,16 +84,16 @@
     "mouth": "tiny",
     "ghost": "normal",
     "gesture": "blade",
-    "onset": 1.54,
-    "release": 1.48
+    "onset": 1.82,
+    "release": 1.74
   },
   "Butterfly": {
     "label": "捧脸",
     "mouth": "round",
     "ghost": "shine",
     "gesture": "palms",
-    "onset": 1.54,
-    "release": 1.48
+    "onset": 1.59,
+    "release": 1.5
   },
   "Nervous": {
     "label": "紧张",
@@ -125,38 +125,38 @@
     "ghost": "content",
     "gesture": "hug",
     "onset": 1.72,
-    "release": 1.48
+    "release": 1.62
   },
   "Moved": {
     "label": "喜极而泣",
     "mouth": "laugh",
     "ghost": "shyGhost",
     "gesture": "shy",
-    "onset": 1.54,
-    "release": 1.48
+    "onset": 1.48,
+    "release": 1.42
   },
   "Read": {
     "label": "读书",
     "mouth": "tiny",
     "ghost": "dozy",
     "gesture": "book",
-    "onset": 1.54,
-    "release": 1.48
+    "onset": 1.78,
+    "release": 1.67
   },
   "Fluster": {
     "label": "慌张",
     "mouth": "worry",
     "ghost": "surprised",
     "gesture": "shy",
-    "onset": 1.54,
-    "release": 1.48
+    "onset": 1.48,
+    "release": 1.42
   },
   "Reach": {
     "label": "招手",
     "mouth": "smile",
     "ghost": "shyGhost",
     "gesture": "wave",
-    "onset": 1.54,
+    "onset": 1.41,
     "release": 1.48
   }
 }

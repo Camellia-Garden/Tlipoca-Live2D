@@ -2,16 +2,42 @@
 // in the original portrait's local units. The tail follows the hand with a lag.
 const spiritEase=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
 export function spiritPose(scene,body,head,home,reactions){
+  const cues=scene.layers;
+  const rest=Math.max(0,1-cues.reduce((v,item)=>v+item.mix,0));
+  const phases=cues.map(item=>[item.mix,trajectory(item,scene,body,head,home,reactions)]);
+  if(rest>.000001)phases.push([rest,trajectory({},scene,body,head,home,reactions)]);
+  if(phases.length===1)return phases[0][1];
+  // Move a single silhouette along the blended trajectory. Releasing the
+  // tail and grabbing it again never duplicates the ghost or its ribbon.
+  const avg=get=>phases.reduce((v,[w,p])=>v+w*get(p),0);
+  const state={};
+  for(const k of Object.keys(phases[0][1]))if(!['weight','tail'].includes(k))state[k]=avg(p=>p[k]);
+  state.weight=k=>avg(p=>p.weight(k));
+  state.tail=[0,1].map(i=>avg(p=>p.tail[i]));
+  // Route the flight to the sleeping spot around the side of the head.
+  // Pairwise offsets keep the trajectory continuous even on a third click.
+  for(const [w,p] of phases)for(const [v,q] of phases){
+    if(!p.perch||q.perch)continue;
+    const turn=w*v*p.perch;
+    if(!turn)continue;
+    const side=1-2*spiritEase(q.grip*1.5);
+    const distance=1.48-.82*Math.min(1,Math.abs(q.x-p.x)/504);
+    state.x+=side*turn*1050*distance;
+    state.y-=turn*520;
+  }
+  const centre=avg(p=>p.x),variance=avg(p=>(p.x-centre)**2);
+  state.y+=Math.min(175,variance*.00062)*(1-state.perch);
+  return state;
+}
+function trajectory(layer,scene,body,head,home,reactions){
   const {arms,time:t,dx,dy,blink}=scene;
-  const layer=scene.layers[0],a=layer?.amount||0;
-  const {name,weights}=layer||{};
-  const mixture=Object.entries(weights||(name?{[name]:1}:{}));
+  const {name,amount:a=0}=layer;
   const {gesture,ghost}=reactions[name]||{};
   const mix=(v,w,f)=>v+(w-v)*f;
   const [gx,gy]=home,sin=Math.sin;
   const mood=spiritEase((a-.04)/.82);
-  const weight=k=>mood*mixture.reduce((v,[id,w])=>v+(reactions[id].ghost===k?w:0),0);
-  const accent=k=>a*(weights?weights[k]||0:Number(name===k));
+  const weight=k=>ghost===k?mood:0;
+  const accent=k=>name===k?a:0;
   const hug=gesture==='hug',grip=gesture==='grip',cuff=gesture==='cuff',nap=ghost==='dozy';
   const f=a,travel=sin(Math.PI*f);
   const wave=sin(3.4*t);
@@ -48,11 +74,11 @@ export function spiritPose(scene,body,head,home,reactions){
   const held=grip||cuff?body.point(left.gx+9,left.gy+4):body.point(right.gx-12,right.gy+20);
   const [tx,ty]=relative(held);
   if(grip||cuff||hug){
-    tail[0]=mix(tail[0],tx,lock);tail[1]=mix(tail[1],ty,lock);
+    tail[0]=mix(tail[0],Math.min(160,Math.max(-160,tx)),lock);tail[1]=mix(tail[1],Math.min(308,Math.max(65,ty)),lock);
   }
   tail[0]=mix(tail[0],90,dozy);tail[1]=mix(tail[1],116,dozy);
   return {x,y,sx,sy,rotation,tail,blink,t,shy,dizzy,puff,dozy,weight,travel,
-    hug:hug?mood:0,grip:grip||cuff?mood:0};
+    perch:nap?f:0,hug:hug?mood:0,grip:grip||cuff?mood:0};
 }
 
 export function spiritSurface(){

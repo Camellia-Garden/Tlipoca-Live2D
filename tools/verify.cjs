@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {createServer}=require('../production/preview/serve.cjs');
 const {build,output}=require('../production/preview/build-offline.cjs');
-const dest=path.resolve(__dirname,'../reports/runtime-v06');
+const dest=path.resolve(__dirname,'../reports/runtime-v07');
 async function ready(page){
   await page.waitForFunction(()=>window.tlipoca?.player.state.time>.08,null,{timeout:12000});
   const startup=await page.evaluate(()=>{
@@ -185,7 +185,10 @@ async function check(){
         }
       }
       player.play('Grab');step(9);
-      if(tlipoca.layers[0]?.name!=='Sulky'||tlipoca.layers[0].amount>=1)throw Error('Missing withdrawal');
+      const handoff=tlipoca.layers[0];
+      if(handoff?.name!=='Grab'||handoff.amount!==1||
+        !['Sulky','Grab'].every(id=>handoff.samples.some(p=>p.name===id&&p.mix>.2))||
+        tlipoca.scene.arms.some(a=>a.wy>1250))throw Error('Hands dropped during direct handoff');
       player.play('Read');step(60);
       if(tlipoca.layers[0]?.name!=='Read')throw Error('Lost next gesture');
       click('reset');step(28);

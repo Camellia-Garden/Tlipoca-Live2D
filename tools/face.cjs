@@ -3,7 +3,7 @@
 module.exports=async function checkFace(){
   const {model,moc}=tlipoca;
   const {createCast}=await import('/ensemble.js');
-  const {compileClip}=await import('/animation.js');
+  const {compileClip,gestureAmount}=await import('/animation.js');
   const read=async url=>(await fetch(url)).json();
   const refs=(await read('Tlipoca.model3.json')).FileReferences;
   const parts=await read('cast.json'),reactions=await read('reactions.json');
@@ -99,8 +99,8 @@ module.exports=async function checkFace(){
       const pose=clip.sample(time);
       partial=[pose.ParamEyeLOpen,pose.ParamEyeROpen].some(v=>v>.001&&v<.999)?partial+1:0;
       if(partial>16)throw Error('Stuck lid '+name);
-      const spec=reactions[name],ease=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
-      const layers=spec?[{name,amount:ease(time/spec.onset)*ease((clip.length-time)/spec.release)}]:[];
+      const spec=reactions[name];
+      const layers=spec?[{name,amount:gestureAmount(time,clip.length,spec),returning:time>clip.length-spec.release}]:[];
       inspect({...clips.Idle.sample(time),...pose,ParamOutfit:i%2,ParamEyeMode:(i>>1)%2},time,layers);
     }
   }
