@@ -2,7 +2,7 @@
 
 《犹格索托斯的庭院》的非官方 Live2D 半身模型。网页预览包含循环待机与 22 个可选动作。女仆装与死神装、双眼与三眼可以独立切换，当前动作会继续播放。
 
-**[观看双衣装演示 · 60 fps](production/preview/Tlipoca-v12.mp4)**　·　[19 组互动图鉴](production/preview/Reactions.jpg)　·　[面部表情](production/preview/Faces.png)　·　[动作前后对照](production/preview/Actions-v11-v12.mp4)　·　[手部近景](production/preview/Hands.png)
+**[观看双衣装演示 · 60 fps](production/preview/Tlipoca-v13.mp4)**　·　[19 组互动图鉴](production/preview/Reactions.jpg)　·　[面部表情](production/preview/Faces.png)　·　[小幽灵与手势前后对照](production/preview/Companion-v12-v13.mp4)　·　[手部近景](production/preview/Hands.png)
 
 ![指尖蝶、摸摸头与泪汪汪](production/preview/Actions.png)
 
@@ -20,9 +20,12 @@ node production/preview/build-offline.cjs
 
 ## 试试这些互动
 
-- 选「指尖蝶」看蝴蝶两次落在指尖。试试「摸摸头」和「慌张」，看小幽灵在掌下眯眼、跌进她怀里的反应。
+- 选「执镰」，小幽灵看见镰刀会吓得躲到她身后。勾选「保持」，能看到它缩在袖子后面发抖。
+- 试试「指尖蝶」和「摸摸头」，看蝴蝶两次停在指尖、小幽灵在掌下眯眼。切到「抚胸」，小幽灵还会学着她把小爪子拢在胸前。
 - 22 个动作都在同一个动作栏里。勾选「保持」可以停在动作的关键姿势，呼吸仍会继续。直接选择下一个动作就能连着播放。
 - 点击画面让她眨单眼。点击「收起动作」回到待机，关闭「自主动作」和「跟随」就能单独欣赏待机循环。
+
+![小幽灵看到镰刀，受惊后飞到特莉波卡身后](production/preview/Scythe.png)
 
 ## 工程文件
 

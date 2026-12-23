@@ -171,7 +171,7 @@ export function armPainter(gl,rig){
   uniform vec4 base;
   uniform vec2 factor;
   uniform vec2 pivot;
-  uniform float stroke;
+  uniform float stroke,pet;
   varying vec3 N;
   varying vec2 uv;
   varying float depth;
@@ -243,6 +243,12 @@ export function armPainter(gl,rig){
       if(pull>0.)N=normalize(N+pull*vec3(0.,-.24*axis.z,-.16*low));
       uv.x+=pull*(.011*low+.00019*dot(N.xy,lag.xy))
         +draping*(.017*N.x+.00023*dot(N.xy,foldLag.xy));
+    }
+    // The palm bends across the open bell during a pat. Let the trim
+    // slide back along the arm so it cannot cut across the knuckles.
+    if(material!=2.&&pet>0.){
+      float retreat=pet*smoothstep(-.72,.09,tex.y)*mix(16.,58.,reaper);
+      xy-=axis.xy*retreat;v.z-=axis.z*retreat;
     }
     xy=base.xy+xy*(5600./(5600.-v.z))+N.xy*stroke;
     v.z-=reaper*drape*228.;
@@ -340,6 +346,8 @@ export function armPainter(gl,rig){
       gl.uniform3fv(u('rimLag'),r.cloth.rim);
       gl.uniform3fv(u('laceLag'),r.cloth.lace);
       gl.uniform3fv(u('axis'),r.cloth.axis);
+      const pet=index?scene.layers.reduce((v,c)=>v+(c.name==='Pat'?c.mix*c.amount**3:0),0):0;
+      gl.uniform1f(u('pet'),pet);
       gl.uniform1f(u('drag'),r.drag);
       gl.uniform1f(u('drape'),r.drape);
       gl.uniform4f(u('base'),r.origin[0]-origin[0],r.origin[1]-origin[1],...r.rotation);

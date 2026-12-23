@@ -38,7 +38,7 @@ export function createPlayer(model,motions,draw,reactions={}){
   let sequence=0,samples=[],source=[],velocity={},initialVelocity={};
   const duration=id=>clips[id].length;
   // Freeze at a meaningful contact or a steady gaze, never mid blink.
-  const holdAt={Listen:1.8,Look:5.3,Wink:.9,Pat:4.02,Grab:3.17,Butterfly:3.36,Moved:2.85,Fluster:4.62};
+  const holdAt={Listen:1.8,Look:5.3,Wink:.9,Vow:2.03,Happy:3.22,Pat:4.02,Grab:3.17,Butterfly:3.36,Moved:2.85,Fluster:4.62};
   const holdBox=document.querySelector('#hold'),rest=document.querySelector('#reset');
   let exchange=0,next=11.6,previous='',from={},pose={},last=null,frame=0;
   // Keep the companion's last visible offset when a basic motion is cut short.
@@ -76,9 +76,10 @@ export function createPlayer(model,motions,draw,reactions={}){
     // longer than exchanging two holds on the same side.
     const across=(from,to)=>['grip','pinch','cuff'].includes(from?.gesture)&&['pat','wipe'].includes(to?.gesture);
     const crossBody=across(a,b)||across(b,a);
-    exchange=!old?0:same ? (a.arm===b.arm ? .56:1.14):crossBody?1.7:change?1.42:fly?1.29:a?.gesture?1.16:.74;
+    exchange=!old?0:action==='Reap'?1.68:old.name==='Reap'?1.76:same ? (a.arm===b.arm ? .56:1.14):crossBody?1.76:change?1.42:fly?1.29:a?.gesture?1.16:.74;
     from={...pose};state.action=action;
-    state.elapsed=exchange&&spec?Math.min(spec.onset,.86*duration(action)*.48):0;
+    // The alarm starts when the scythe appears, including after a held pose.
+    state.elapsed=exchange&&spec&&action!=='Reap'?Math.min(spec.onset,.86*duration(action)*.48):0;
     previous=action;
     if(state.paused)pause(false);else sync();
   }

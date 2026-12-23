@@ -109,15 +109,15 @@ const expression={
   Grab:['uneasy',5,-6,.09], Pat:['hush',1,-2,0], Dismay:['sigh',6,0,.2],
   Cuddle:['hush',4,-2,.04], Spin:['tiny',1,0,0], Sulky:['pout',9,6,1],
   Amazed:['breath',-5,0,0], Reap:['still',0,0,0], Butterfly:['tiny',-3,-2,0],
-  Nervous:['uneasy',2,-8,0], Victory:['firm',6,4,.11], Sleep:['tiny',0,0,0],
+  Nervous:['uneasy',2,-8,0], Victory:['hush',-1,-1,0], Sleep:['tiny',0,0,0],
   Dream:['hush',6,1,.08], Moved:['quiver',1,-8,0], Fluster:['gasp',-4,-4,0],
   Reach:['still',-1,0,0]
 };
 // id, label, ghost, gesture, tilt, lean, pitch, gaze x/y, seconds
 const pairs=[
  ['Shy','害羞','shyGhost','pinch',-12,-4,-8,.91,-.23,8.2],
- ['Happy','抱黑猫','normal','cat',20,3,-7,-.86,-.53,10.2],
- ['Vow','抚胸','normal','vow',9,3,4,-.55,.18,7.6],
+ ['Happy','抱黑猫','adoring','cat',20,3,-7,-.86,-.53,10.2],
+ ['Vow','抚胸','pledge','vow',9,3,4,-.55,.18,7.6],
  ['Grab','提尾巴','surprised','grip',-13,-4,2,-.85,-.12,8.4],
  ['Pat','摸摸头','content','pat',-9,4,-5,.95,-.42,8.8],
  ['Dismay','无语','gloom','cuff',7,1,-8,-.73,-.52,9.2],
@@ -125,10 +125,10 @@ const pairs=[
  ['Spin','晕乎乎','dizzy','hug',-17,-4,0,.48,-.6,8.8],
  ['Sulky','气鼓鼓','puffed','hug',18,4,-8,-.45,-.32,8.6],
  ['Amazed','星星眼','shine','',-6,-2,4,.67,.52,7.4],
- ['Reap','执镰','normal','blade',-4,2,-2,.06,.04,10.4],
+ ['Reap','执镰','fright','blade',-4,2,-2,.06,.04,10.4],
  ['Butterfly','指尖蝶','shine','perch',10,-3,4,-.94,-.18,9.8],
  ['Nervous','紧张','nervous','',6,2,-3,.6,.05,7.6],
- ['Victory','得意','proud','',-5,-2,3,-.15,.41,8],
+ ['Victory','得意','proud','',-5,-2,5,.12,.12,8],
  ['Sleep','打盹','dozy','',20,4,-13,0,-.6,12],
  ['Dream','贴贴','content','hug',-11,-3,-7,0,-.6,11],
  ['Moved','泪汪汪','teary','wipe',-5,1,-6,-.38,-.36,9.6],
@@ -159,6 +159,7 @@ for(const [name,label,ghost,gesture,tilt,lean,pitch,x,y,duration] of pairs){
   const form=({smile:.48,uneasy:-.17,quiver:-.19,pout:-.25,firm:-.09})[mouth]||0;
   // The gaze leads the prop. The eyebrow and head follow after it moves.
   const follow={
+    Victory:t=>[.51*pulse(t,1.49,.61,.82,.59),.18*pulse(t,.41,.68,1.12,.81)],
     Pat:t=>[0,-.24*(pulse(t,2.06,.52,.18,.6)+pulse(t,3.55,.57,.2,.68)+pulse(t,5.26,.48,.19,.65))],
     Butterfly:t=>[.42*pulse(t,4.6,.58,.1,.91),.96*(pulse(t,.2,.75,.27,1.08)+pulse(t,4.46,.62,.34,.84)+pulse(t,7,.97,.5,.82))],
     Moved:t=>[.37*pulse(t,3.2,.52,.3,1),-.32*pulse(t,2.6,.52,.2,.7)],

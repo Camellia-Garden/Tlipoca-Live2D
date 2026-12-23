@@ -59,6 +59,20 @@ function extras(){
   art('alarm',130,132,p=>{
     p('M7 27 Q54 56 71 5 Q78 50 120 35 Q84 61 109 95 Q65 70 47 122 Q48 77 9 85 Q43 62 7 27Z','#fff0bc','#825e65',4);
   });
+  // A hand-lettered shock accent, expanding echoes and two shiver strokes.
+  art('shock',116,178,p=>{
+    const mark='M45 105 L29 28 C25 -1 91 -1 87 28 L71 105 Q58 113 45 105 Z M58 123 C84 123 84 165 58 165 C32 165 32 123 58 123Z';
+    p(mark,'#ffda85','#fff8ed',13);p(mark,'#ffdc84','#703f4e',6);
+    p('M43 29 Q46 22 54 23',null,'#fffbe8',6);
+  });
+  art('echo',220,142,p=>{
+    const rays='M13 126 Q21 60 77 19 M207 126 Q199 60 143 19';
+    p(rays,null,'#96565c',13);p(rays,null,'#ffe6a0',8);
+  });
+  art('shiverLines',95,156,p=>{
+    const line='M16 13 Q46 31 27 54 Q21 64 40 73 Q51 80 35 95 Q25 109 44 137 M60 26 Q77 35 61 52 Q56 62 76 72 Q87 86 65 101';
+    p(line,null,'#fff9ed',11);p(line,null,'#65556a',5);
+  });
   art('pole',36,1520,(p,g)=>{
     const a=g.createLinearGradient(0,0,36,0);
     for(const [k,c] of [[0,'#16141b'],[.25,'#322932'],[.56,'#43343b'],[.60,'#f2ecdf'],[.68,'#b19f9a'],[.74,'#2c242a'],[1,'#19151c']])a.addColorStop(k,c);
@@ -121,9 +135,13 @@ async function assemble(){
   const width=4096,height=4096,atlas=createCanvas(width,height),g=atlas.getContext('2d');
   const index={},children=[];
   let x=6,y=6,dy=0;
-  for(const {name,w,h,c} of parts.sort((a,b)=>b.h-a.h)){
+  // Preserve UVs and mipmap alignment of existing art when adding effects.
+  const additions=new Set(['shock','echo','shiverLines']);
+  const order=(a,b)=>Number(additions.has(a.name))-Number(additions.has(b.name))||b.h-a.h;
+  for(const {name,w,h,c} of parts.sort(order)){
     if(x+w>width-6){x=6;y+=dy+12;dy=0}
     if(y+h>height-6)throw Error('atlas full '+name);
+    if(index[name])throw Error("Duplicate region "+name);
     g.drawImage(c,x,y);index[name]=[x,y,w,h];
     children.push({name,left:x,top:y,imageData:c.getContext('2d').getImageData(0,0,w,h)});
     x+=w+12;dy=Math.max(dy,h);

@@ -407,6 +407,16 @@ async function start(){
     gl.uniform4fv(emotion,scene.emotion);
     gl.uniform2f(gaze,p.values[gazeX],p.values[gazeY]);
     {
+      // One persistent texture changes depth in the clear space outside
+      // the shoulder. A hidden spirit must never mask the hands in front.
+      const {x,y,sx,sy,rotation,contact,behind}=scene.spirit;
+      const spirit=()=>{
+        gl.bindTexture(gl.TEXTURE_2D,spiritTexture);
+        quadDraw([0,0,4096,4096],x,y,384*sx,512*sy,rotation,.5,216/640,1);
+      };
+      gl.bindTexture(gl.TEXTURE_2D,spiritTexture);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,spiritImage(scene.spirit));
+      if(behind)attachments(spirit);
       attachments(cast.behind);
       attachments(cast.lining);
       const order=model.getRenderOrders();
@@ -446,11 +456,7 @@ async function start(){
       // contact may overlap its lower contour. Preserve cuff depth elsewhere.
       paintArms(scene,s,origin,program,false);
       for(const loc of [pos,uv,rest])gl.enableVertexAttribArray(loc);
-      attachments(()=>{
-        const {x,y,sx,sy,rotation,contact}=scene.spirit;
-        gl.bindTexture(gl.TEXTURE_2D,spiritTexture);
-        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,spiritImage(scene.spirit));
-        const spirit=()=>quadDraw([0,0,4096,4096],x,y,384*sx,512*sy,rotation,.5,216/640,1);
+      if(!behind)attachments(()=>{
         spirit();
         gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.ALWAYS);gl.depthRange(0,0);
         gl.colorMask(false,false,false,false);

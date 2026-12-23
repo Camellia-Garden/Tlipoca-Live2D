@@ -47,8 +47,8 @@ function target(name,s){
   const left=s<0;
   switch(name){
     // Each pair defines the approach and contact end of a small performance.
-    case 'pat':return left?null:[117,-281,334,1.12];
-    case 'stroke':return left?null:[148,-208,351,1.15];
+    case 'pat':return left?null:[115,-275,396,1.12];
+    case 'stroke':return left?null:[140,-207,419,1.15];
     case 'perch':return left?[-160,-67,354,1.51]:null;
     case 'offer':return left?[-120,-158,355,1.68]:null;
     case 'wipe':return left?null:[86,-107,365,1.87];
@@ -77,7 +77,7 @@ function handPose(name,s,t,shoulder,bend,base,result){
   const target={
     wave:[.12,-1,.21],vow:[-.70,-.62,.51],cat:left?[.58,-.48,.48]:[-.61,-.64,.39],bashful:[-.41,-.75,.29],
     hug:left?[.84,-.34,.54]:[-.84,-.33,.61],
-    pat:[.95,-.2,.31],stroke:[.97,.012,.22],
+    pat:[.91,-.14,.53],stroke:[.93,.01,.51],
     perch:[-.57,-.76,.36],offer:[-.37,-.89,.32],
     wipe:[-.30,-.7,.42],dab:[-.54,-.85,.13],
     catch:[-.81*s,-.36,.67],cradle:[-.84*s,-.18,.48],
@@ -95,7 +95,8 @@ function handPose(name,s,t,shoulder,bend,base,result){
     const outward=name==='wave'||holding;
     const flat=unit(mul([-goal[1],goal[0],0],outward?1:-1));
     const angle=Math.atan2(dot(goal,cross(across,flat)),dot(across,flat));
-    const twist=axis(goal,angle*(holding ? .58:name==='dab' ? .38:.66));
+    const pet=name==='pat'||name==='stroke';
+    const twist=axis(goal,angle*(pet ? .835:holding ? .58:name==='dab' ? .38:.66));
     aimed=product(inv(parent),product(twist,aimed));
     const amount=ease((t-.08)/.91);
     const sign=dot(aimed,base)<0?-1:1;
@@ -107,7 +108,7 @@ function handPose(name,s,t,shoulder,bend,base,result){
   const fingers={
     perch:[.12,.45,.55,.63],offer:[.016,.53,.62,.69],
     wipe:[.39,.67,.72,.79],dab:[.18,.56,.67,.72],
-    pat:[.14,.17,.2,.29],stroke:[.05,.08,.12,.17],
+    pat:[.24,.26,.34,.45],stroke:[.22,.23,.29,.38],
     catch:[.082,.12,.17,.22],cradle:[.24,.28,.31,.37]
   };
   const bends=fingers[name]??(holding&&name==='pinch'?[.32,.52,.63,.71]:holding?(name==='grip'?[.42,.57,.65,.74]:[.23,.42,.54,.63]):name==='cat'?[.31,.37,.43,.54]:shy?[.48,.55,.59,.65]:
@@ -117,7 +118,7 @@ function handPose(name,s,t,shoulder,bend,base,result){
     const delay=(3-i)*.027;
     const f=ease((t-delay)/.84);
     const grip=(.73+i*.052)*(1-f)+bends[i]*f;
-    const spread=(i-1.5)*s*(.009+f*(open ? .089:holding ? .046:.026));
+    const spread=(i-1.5)*s*(.009+f*(open ? .089:['pat','stroke'].includes(name) ? .049:holding ? .046:.026));
     result['Finger'+i]=product(fan(spread),curl(grip*.85+.012));
     result['Middle'+i]=curl(grip*1.34+.045);
     result['Tip'+i]=curl(grip*.76+.03);

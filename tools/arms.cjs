@@ -106,6 +106,16 @@ function inspect(){
         cast.lining();cast.underlay();cast.behind();cast.render();cast.paws();
         const {arms,spirit:p}=scene,[l,r]=arms;
         const label=[action,outfit,i].join(' ');
+        if(action==='Reap'){
+          if(time>1.16&&time<1.45)assert(!p.behind&&p.weight('surprised')>.95,label+' missing shock');
+          if(time>2.1&&time<8.7)assert(p.behind&&p.weight('fright')>.99&&p.x<1010,label+' left cover');
+          if(time>10)assert(!p.behind,label+' stuck behind');
+        }
+        if(action==='Pat'&&[144,245,340].includes(i)){
+          // Separation across the metacarpals in the projected hand.
+          const joints=r.positions;
+          assert(Math.abs(joints[10][1]-joints[19][1])>.035,label+' edge-on palm');
+        }
         if(amount===1){
           const covered=['Dream','Sulky'].includes(action);
           assert.equal(p.y-118*p.sy<574&&p.y+110*p.sy>574&&Math.abs(p.x-665)<95,covered,label+' mouth coverage');

@@ -33,6 +33,22 @@ async function gallery(){
       return sheet.toDataURL().split(',')[1];
     });
     fs.writeFileSync(path.join(dir,'Actions.png'),Buffer.from(closeups,'base64'));
+    const flight=await page.evaluate(()=>{
+      const {player}=tlipoca,c=document.querySelector('canvas');
+      const strip=document.createElement('canvas'),g=strip.getContext('2d');
+      strip.width=1500;strip.height=560;
+      for(const [i,t] of [1.31,1.76,2.4].entries()){
+        player.sample(t,'Reap',t);
+        const bg=g.createLinearGradient(0,0,0,560);
+        bg.addColorStop(0,'#a49eae');bg.addColorStop(1,'#757184');
+        g.fillStyle=bg;g.fillRect(i*500,0,500,560);
+        const s=c.width/1402;
+        g.drawImage(c,405*s,c.height-1030*s,890*s,996.8*s,i*500,0,500,560);
+        if(i){g.fillStyle='#ffffff65';g.fillRect(i*500,0,1,560)}
+      }
+      return strip.toDataURL().split(',')[1];
+    });
+    fs.writeFileSync(path.join(dir,'Scythe.png'),Buffer.from(flight,'base64'));
     const image=await page.evaluate(()=>{
       const {player,reactions}=tlipoca;
       const rows=[
@@ -51,7 +67,7 @@ async function gallery(){
         const x=i*340,y=row*500;
         set('ParamOutfit',+['Reap','Pat','Cuddle','Victory','Nervous','Moved','Sleep','Reach'].includes(id));
         set('ParamEyeMode',+['Reap','Grab','Dream','Amazed','Dismay','Vow','Fluster'].includes(id));
-        const at=({Grab:3.15,Pat:4.17,Butterfly:2.76,Moved:2.85,Fluster:2})[id]||2.24;
+        const at=({Reap:1.3,Vow:2.02,Happy:2.63,Grab:3.15,Pat:4.17,Butterfly:2.76,Moved:2.85,Fluster:2})[id]||2.24;
         player.sample(at,id,at);
         const bg=g.createRadialGradient(x+170,y+185,1,x+170,y+220,325);
         bg.addColorStop(0,'#afa8b2');bg.addColorStop(1,'#746f81');
@@ -75,7 +91,7 @@ async function gallery(){
       g.fillStyle='#24222b';g.fillRect(0,0,dst.width,dst.height);
       for(const [n,id] of [...Object.keys(reactions),''].entries()){
         const x=n%4*360,y=Math.floor(n/4)*352;
-        const at=({Grab:3.15,Pat:4.17,Butterfly:2.76,Moved:2.85,Fluster:2})[id]||2.24;
+        const at=({Reap:1.3,Vow:2.02,Happy:2.63,Grab:3.15,Pat:4.17,Butterfly:2.76,Moved:2.85,Fluster:2})[id]||2.24;
         player.sample(at,id,at);
         g.drawImage(c,c.width*.185,c.height*.305,c.width*.63,c.height*.54,x+2,y+2,356,305);
         g.fillStyle='#fae9e7';g.font='500 22px Microsoft YaHei';g.textAlign='center';

@@ -310,6 +310,25 @@ export function createCast(model,regions,reactions,emit,rig){
         }
       }
       const floating=frame(()=>[gx,gy],()=>[gx+1,gy],0,0)();
+      if(name==='Reap'){
+        const shock=smooth((elapsed-.85)/.15)*(1-smooth((elapsed-1.47)/.28))*weight*smooth(phase/.64);
+        if(shock){
+          const pop=1+.26*sin(13*(elapsed-.92))*(1-smooth((elapsed-1)/.43));
+          floating('shock',115,-182,132*pop,shock,.23);
+          for(const wait of [.92,1.14]){
+            const v=smooth((elapsed-wait)/.54);
+            floating('echo',115,-179,177+153*v,shock*sin(v*Math.PI),.23);
+          }
+        }
+        const tremble=scene.spirit.weight('fright');
+        if(tremble)floating('shiverLines',164+6*sin(38*t),-27,96,tremble*(.71+.27*sin(8*t)),-.17);
+      }
+      if(name==='Happy'){
+        for(const start of [1.89,2.39,6.54,7.12]){
+          const v=smooth((elapsed-start)/1.63);
+          floating('heart',-69-46*v,-117-136*v,38+36*v,arrive*sin(Math.PI*v),-.3+.23*v);
+        }
+      }
       if(name==='Pat'){
         // A single small response after the second stroke.
         const f=smooth((elapsed-3.86)/1.52);

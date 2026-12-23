@@ -6,7 +6,7 @@ export function spiritPose(scene,body,head,home,reactions){
   const rest=Math.max(0,1-cues.reduce((v,item)=>v+item.mix,0));
   const phases=cues.map(item=>[item.mix,trajectory(item,scene,body,head,home,reactions)]);
   if(rest>.000001)phases.push([rest,trajectory({},scene,body,head,home,reactions)]);
-  if(phases.length===1)return phases[0][1];
+  if(phases.length===1)return shelter(phases[0][1],body);
   // Move a single silhouette along the blended trajectory. Releasing the
   // tail and grabbing it again never duplicates the ghost or its ribbon.
   const avg=get=>phases.reduce((v,[w,p])=>v+w*get(p),0);
@@ -30,7 +30,25 @@ export function spiritPose(scene,body,head,home,reactions){
   state.contact-=.14*state.hug*(1-state.hug);
   const centre=avg(p=>p.x),variance=avg(p=>(p.x-centre)**2);
   state.y+=Math.min(82,variance*.00029)*(1-state.perch);
-  return state;
+  return shelter(state,body);
+}
+// Route behind the moving shoulder ONLY through open space to its right.
+// On a direct handoff the companion retraces that arc before the next catch.
+function shelter(p,body){
+  const {hide,t}=p;
+  const h=hide*spiritEase((p.blade-.59)/.41);
+  p.behind=p.blade>.58&&hide>0;
+  if(hide>0){
+    const outside=hide*spiritEase(p.blade/.56);
+    const [x,y]=body.point(970,893);
+    const shake=(.73+.27*Math.sin(5*t))*(11*Math.sin(43*t)+5*Math.sin(57*t));
+    p.x+=(1338-p.x)*outside+(x-1338+shake)*h;
+    p.y+=(925-p.y)*outside+(y-925+5*Math.sin(35*t))*h+72*Math.sin(Math.PI*h);
+    p.rotation+=h*(.22+.056*Math.sin(43*t))-.42*Math.sin(Math.PI*h);
+    p.tail[0]+=h*(64+15*Math.sin(31*t));
+    p.tail[1]-=h*105;
+  }
+  return p;
 }
 function trajectory(layer,scene,body,head,home,reactions){
   const {arms,time:t,dx,dy,blink}=scene;
@@ -40,7 +58,17 @@ function trajectory(layer,scene,body,head,home,reactions){
   const [gx,gy]=home,sin=Math.sin;
   const mood=gesture==='pat'?spiritEase((a-.68)/.32)*spiritEase((elapsed-1.9)/.48):spiritEase((a-.04)/.82);
   const settle=name==='Fluster'?spiritEase((elapsed-3.1)/1.45):0;
-  const weight=k=>mood*((ghost===k?1-settle:0)+(k==='content'?settle:0));
+  const ramp=(start,span)=>spiritEase((elapsed-start)/span);
+  const recoil=ramp(.85,.34),scared=ghost==='fright'?recoil*spiritEase(a/.63):0;
+  const hide=ghost==='fright'?ramp(1.49,.52)*spiritEase((a-.12)/.53):0;
+  const delight=ramp(1.72,.82)*(1-ramp(4.6,.82))+ramp(6.34,.82);
+  const nod=ramp(1.22,.64)*(1-ramp(2.13,.7))+.72*ramp(4.18,.53)*(1-ramp(4.94,.71));
+  const weight=k=>{
+    if(ghost==='adoring')return mood*(k==='shine'?1-delight:k==='content'?delight:0);
+    if(ghost==='pledge')return mood*(k==='content'?nod:k==='pledge'?1:0);
+    if(ghost==='fright')return scared*(k==='surprised'?1-hide:k==='fright'?hide:0);
+    return mood*((ghost===k?1-settle:0)+(k==='content'?settle:0));
+  };
   const pat=gesture==='pat',caught=gesture==='catch';
   const hug=gesture==='hug',grip=gesture==='grip'||gesture==='pinch',cuff=gesture==='cuff',nap=ghost==='dozy';
   const f=a,travel=sin(Math.PI*f);
@@ -64,7 +92,7 @@ function trajectory(layer,scene,body,head,home,reactions){
   }else if(pat){
     const touch=spiritEase((a-.82)/.18)*spiritEase((beat-.2)/.7);
     const [px,py]=body.point(right.fx-13,right.fy+108);
-    end=[mix(1182,px,touch),mix(790+8*wave,py,touch)];
+    end=[mix(1182,px,touch),mix(790+8*wave+74*spiritEase((1-a)/.19),py,touch)];
     tilt=-.11+.11*beat;size=1.01;
   }else if(caught){
     const bounce=spiritEase((elapsed-2.14)/.53)*spiritEase((3.33-elapsed)/.66);
@@ -79,10 +107,17 @@ function trajectory(layer,scene,body,head,home,reactions){
     if(arm==='bashful'){end[0]+=24;end[1]-=20;tilt+=.29;size=1.13}
   }else if(nap){
     end=head.point(679,86);size=.82;tilt=.06*wave;
-  }else if(gesture==='blade'){
-    end=body.point(1350,1085);
-  }else if(ghost==='normal'){
-    end=[gx-61,gy-86+25*wave];
+  }else if(ghost==='fright'){
+    const jump=Math.sin(Math.PI*recoil);
+    end=[gx+120*recoil+73*jump,gy+138*recoil-92*jump];
+    tilt=.26*jump-.13*recoil;size=1+.17*jump-.08*hide;
+  }else if(ghost==='adoring'){
+    // Watch the cat being raised, then bob in for a closer look.
+    end=[gx-27-72*delight+18*wave,gy-102+56*delight+31*sin(2.82*t)];
+    tilt=-.22-.24*delight+.093*wave;size=1+.065*delight;
+  }else if(ghost==='pledge'){
+    end=[gx-42-32*nod,gy-55+94*nod+11*wave];
+    tilt=-.32*nod+.067*wave;size=1+.068*nod;
   }else if(name){
     end=[gx-(name==='Victory'?44:name==='Reach'?-8:20)+12*weight('nervous')*sin(27*t),gy-36+13*wave];
     end[1]+=tear*(18+7*sin(7*t))-proud*(74+13*wave);
@@ -117,7 +152,7 @@ function trajectory(layer,scene,body,head,home,reactions){
   // even when interrupting the pickup with another gesture.
   const contact=caught?1-.57*spiritEase((f-.5)/.4):hug?1-.68*spiritEase((f-.3)/.32):
     grip||cuff?1-.44*spiritEase((f-.53)/.25):1;
-  return {x,y,sx,sy,rotation,tail,blink,t,shy,dizzy,puff,dozy,weight,travel,contact,
+  return {x,y,sx,sy,rotation,tail,hide,blade:Number(ghost==='fright'),blink,t,shy,dizzy,puff,dozy,weight,travel,contact,
     perch:nap?f:0,hug:hug?mood:0,grip:grip||cuff?mood:0};
 }
 
@@ -159,12 +194,25 @@ export function spiritSurface(){
     fill.addColorStop(.58,'#eceae9');fill.addColorStop(.91,'#b3aaa8');fill.addColorStop(1,'#897f80');
     path(body,fill,ink,3.1);
     g.save();g.clip(new Path2D(body));
-    if(gloom){
+    const fear=weight('fright'),pledge=weight('pledge');
+    if(gloom||fear){
       const dim=g.createLinearGradient(0,-117,0,31);
       dim.addColorStop(0,'#615666');dim.addColorStop(1,'#77687800');
-      g.globalAlpha=gloom;g.fillStyle=dim;g.fillRect(-120,-130,240,165);g.globalAlpha=1;
+      g.globalAlpha=gloom+.54*fear;g.fillStyle=dim;g.fillRect(-120,-130,240,165);g.globalAlpha=1;
     }
     g.restore();
+    if(pledge){
+      g.save();g.globalAlpha=pledge;
+      const paw=g.createLinearGradient(0,21,0,83);
+      paw.addColorStop(0,'white');paw.addColorStop(1,'#e4dede');
+      for(const d of [1,-1]){
+        g.save();g.translate(-17+d*(72-45*pledge),77-27*pledge+3*bob);
+        g.scale(d*pledge,pledge);g.rotate(-.26);
+        path('M37 4 Q18 -11 -6 -22 C-36 -34 -43 -9 -31 6 Q-15 24 23 22',paw,'#bca9ac',3.1);
+        g.restore();
+      }
+      g.restore();
+    }
     // Two little forepaws tucked into the puffed body in portrait 3183.
     if(puff){
       for(const side of [-1,1]){
@@ -182,7 +230,7 @@ export function spiritSurface(){
     path('M0 -6 Q-22 -24 -39 -22 Q-47 -9 -36 12 Q-20 14 0 5 Q21 16 37 12 Q48 -5 39 -23 Q17 -24 0 -6Z','#f6d6d8','#bd9297',2.6);
     path('M-6 -7 Q0 -10 6 -6 L7 6 Q-1 10 -7 6Z','#f3bdc3','#bc878b',2.3);
     g.restore();
-    g.save();g.translate(-26+26*hug+32*grip+13*shy,-35+6*hug+14*dozy+8*grip);
+    g.save();g.translate(-26+26*hug+32*grip+13*shy+74*fear,-35+6*hug+14*dozy+8*grip);
     g.rotate(.04-.08*hug+.15*shy);
     if(puff||shy){
       g.globalAlpha=puff;
@@ -196,19 +244,25 @@ export function spiritSurface(){
     for(const d of [-1,1]){
       g.save();g.translate((46-9*shy)*d,0);
       const wink=d===1?blink:0;
-      const curve=content+dozy+gloom+squint+wink+proud;
+      const curve=content+dozy+gloom+squint+wink+proud+fear;
       const radius=1-.86*curve-.8*surprise-.72*puff-.55*shy;
       // The long axis swings down into a curved lid. Sharp and spiral
       // expressions grow from the same pupil, without replacing its sprite.
       const angle=.18*(1-puff)+d*(-1.06*shy+.99*puff+.63*nervous+.34*proud-.25*tear)+curve*1.38;
       g.rotate(angle);
       const radiusX=7.1*radius+1.2+1.2*puff;
-      g.globalAlpha=1-.17*puff-.17*shy;
+      g.globalAlpha=(1-.17*puff-.17*shy)*(1-spiritEase(fear/.63));
       g.beginPath();
       g.moveTo(0,-12-4*curve);g.quadraticCurveTo(1+curve*13-20*dozy,0,0,12+4*curve);
       g.strokeStyle=ink;g.lineWidth=Math.max(1,2*radiusX)*(1-.81*dizzy-.7*shine);
       g.stroke();g.restore();
       g.save();g.translate(46*d,0);
+      if(fear>0){
+        g.save();g.globalAlpha=spiritEase((fear-.22)/.64);
+        g.scale(-d,.34+.66*fear);
+        path('M-17 -13 L13 0 L-17 12',null,ink,5);
+        oval(2,14,11,5,'#a9d6ec');g.restore();
+      }
       if(proud>0){
         g.globalAlpha=proud;g.rotate(-d*.23);
         path('M-14 -21 Q0 -26 15 -23',null,ink,3.4);
@@ -233,7 +287,7 @@ export function spiritSurface(){
         path('M0 -27 Q4 -4 20 0 Q4 4 0 27 Q-4 4 -20 0 Q-4 -4 0 -27Z','#ffdd8e','#876454',3);
       }
       if(surprise>0){
-        g.globalAlpha=surprise;g.beginPath();g.ellipse(0,0,6+8*surprise,16,0,0,6.284);
+        g.globalAlpha=surprise*(1-spiritEase(fear/.54));g.beginPath();g.ellipse(0,0,6+8*surprise,16,0,0,6.284);
         g.fillStyle='white';g.fill();g.lineWidth=2.5;g.strokeStyle='#857174';g.stroke();
       }
       if(squint>0){
@@ -242,12 +296,16 @@ export function spiritSurface(){
       }
       g.restore();
     }
-    const speak=proud+tear+nervous+shy+content+dizzy+puff+gloom+surprise+shine+dozy+squint;
+    const speak=pledge+fear+proud+tear+nervous+shy+content+dizzy+puff+gloom+surprise+shine+dozy+squint;
     g.globalAlpha=Math.min(1,speak);
     if(speak){
       const k=7*proud-6*tear-4*nervous+5*content+6*shine-5*puff-6*gloom-4*shy;
-      g.globalAlpha*=Math.max(0,1-puff-shy);
+      g.globalAlpha*=Math.max(0,1-puff-shy-fear);
       path('M-8 26 Q0 '+(26+k*2)+' 8 26',null,'#8b696b',2.4);
+      if(fear){
+        g.globalAlpha=fear;
+        path('M-16 26 Q-10 15 -5 26 Q0 35 5 26 Q10 15 16 26',null,ink,3);
+      }
       if(puff){
         g.globalAlpha=puff;
         path('M-14 14 Q-6 8 6 15 Q8 10 14 10 M6 15 Q1 19 1 24',null,'#966e76',3.8);

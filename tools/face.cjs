@@ -90,6 +90,8 @@ module.exports=async function checkFace(){
   for(const [name,clip] of Object.entries(clips)){
     if(reactions[name]){
       const peak=clip.sample(clip.length*.48);
+      if(name==='Victory'&&(reactions[name].drop>0||reactions[name].slope>0||reactions[name].shadow||
+        peak.ParamMouthForm<0))throw Error('Harsh proud expression');
       if(name==='Reap'&&(reactions[name].drop||reactions[name].slope||reactions[name].shadow||
         peak.ParamMouthOpenY||peak.ParamMouthForm))throw Error('Scythe expression must stay neutral');
       const expected=['Sleep','Happy'].includes(name)?0:1;
