@@ -90,6 +90,8 @@ module.exports=async function checkFace(){
   for(const [name,clip] of Object.entries(clips)){
     if(reactions[name]){
       const peak=clip.sample(clip.length*.48);
+      if(name==='Reap'&&(reactions[name].drop||reactions[name].slope||reactions[name].shadow||
+        peak.ParamMouthOpenY||peak.ParamMouthForm))throw Error('Scythe expression must stay neutral');
       const expected=['Sleep','Happy'].includes(name)?0:1;
       if(clip.length<7||clip.length-reactions[name].onset-reactions[name].release<4.5)
         throw Error('Truncated pose '+name);
@@ -108,7 +110,7 @@ module.exports=async function checkFace(){
       partial=[pose.ParamEyeLOpen,pose.ParamEyeROpen].some(v=>v>.001&&v<.999)?partial+1:0;
       if(partial>16)throw Error('Stuck lid '+name);
       const spec=reactions[name];
-      const layers=spec?[{name,amount:gestureAmount(time,clip.length,spec),returning:time>clip.length-spec.release}]:[];
+      const layers=spec?[{name,elapsed:time,amount:gestureAmount(time,clip.length,spec),returning:time>clip.length-spec.release}]:[];
       inspect({...clips.Idle.sample(time),...pose,ParamOutfit:i%2,ParamEyeMode:(i>>1)%2},time,layers);
     }
   }

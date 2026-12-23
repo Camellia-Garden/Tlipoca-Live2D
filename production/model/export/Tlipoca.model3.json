@@ -63,9 +63,9 @@
           "FadeOutTime": 0.32
         }
       ],
-      "Pinch": [
+      "Pat": [
         {
-          "File": "motions/Pinch.motion3.json",
+          "File": "motions/Pat.motion3.json",
           "FadeInTime": 0.18,
           "FadeOutTime": 0.32
         }

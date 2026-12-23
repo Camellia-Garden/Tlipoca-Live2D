@@ -1,10 +1,10 @@
 # Tlipoca Live2D · 特莉波卡
 
-《犹格索托斯的庭院》的非官方 Live2D 半身模型。网页预览包含循环待机、3 个基础动作和 19 组小幽灵互动。女仆装与死神装、双眼与三眼可以独立切换，当前动作会继续播放。
+《犹格索托斯的庭院》的非官方 Live2D 半身模型。网页预览包含循环待机与 22 个可选动作。女仆装与死神装、双眼与三眼可以独立切换，当前动作会继续播放。
 
-**[观看双衣装演示 · 60 fps](production/preview/Tlipoca-v11.mp4)**　·　[19 组互动图鉴](production/preview/Reactions.jpg)　·　[面部表情](production/preview/Faces.png)　·　[表情前后对照](production/preview/Expressions-v10-v11.mp4)　·　[手部近景](production/preview/Hands.png)
+**[观看双衣装演示 · 60 fps](production/preview/Tlipoca-v12.mp4)**　·　[19 组互动图鉴](production/preview/Reactions.jpg)　·　[面部表情](production/preview/Faces.png)　·　[动作前后对照](production/preview/Actions-v11-v12.mp4)　·　[手部近景](production/preview/Hands.png)
 
-![女仆装特莉波卡的三种神态，从左到右为气鼓鼓、害羞和抱黑猫](production/preview/Portraits.png)
+![指尖蝶、摸摸头与泪汪汪](production/preview/Actions.png)
 
 ## 本地预览
 
@@ -20,8 +20,8 @@ node production/preview/build-offline.cjs
 
 ## 试试这些互动
 
-- 勾选「保持」，选择「抱黑猫」，再切到「面部」看她的笑眼。保持姿势时呼吸仍会继续。
-- 依次点选「抱紧」「气鼓鼓」「贴贴」，看她把小幽灵从胸前举到嘴边。选择「害羞」，她会捏住幽灵的尾巴，悄悄移开视线。
+- 选「指尖蝶」看蝴蝶两次落在指尖。试试「摸摸头」和「慌张」，看小幽灵在掌下眯眼、跌进她怀里的反应。
+- 22 个动作都在同一个动作栏里。勾选「保持」可以停在动作的关键姿势，呼吸仍会继续。直接选择下一个动作就能连着播放。
 - 点击画面让她眨单眼。点击「收起动作」回到待机，关闭「自主动作」和「跟随」就能单独欣赏待机循环。
 
 ## 工程文件

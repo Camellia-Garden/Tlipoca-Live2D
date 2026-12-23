@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {createServer}=require('../production/preview/serve.cjs');
 const {build,output}=require('../production/preview/build-offline.cjs');
-const dest=path.resolve(__dirname,'../reports/runtime-v11');
+const dest=path.resolve(__dirname,'../reports/runtime-v12');
 async function ready(page){
   await page.waitForFunction(()=>window.tlipoca?.player.state.time>.08,null,{timeout:12000});
   const startup=await page.evaluate(()=>{
@@ -47,7 +47,10 @@ async function check(){
     assert(geometry.rise.collar>14&&Math.abs(geometry.rise.hem)<3);
     const castNames=await page.evaluate(()=>Object.keys(tlipoca.reactions));
     assert.equal(castNames.length,19);
-    assert(!castNames.includes('Read'));
+    assert(!castNames.includes('Read')&&!castNames.includes('Pinch')&&castNames.includes('Pat'));
+    assert.equal(await page.locator('#actions [role=group]').count(),1);
+    assert.equal(await page.locator('#action-grid [data-act]').count(),22);
+    assert.equal(new Set(await page.locator('#action-grid button').allTextContents()).size,22);
     assert(!fs.existsSync(path.resolve(__dirname,'../production/model/export/motions/Read.motion3.json')));
     assert.deepEqual(await page.locator('[data-act]').evaluateAll(nodes=>nodes.map(n=>n.dataset.act)),['Listen','Look','Wink',...castNames]);
     const eyeCheck=await page.evaluate(()=>{
@@ -146,6 +149,14 @@ async function check(){
         }
       };
       click('hold');
+      for(const id of ['Listen','Look','Wink','Pat','Moved','Butterfly','Fluster']){
+        player.play(id);step(112);
+        const at=player.state.elapsed;
+        step(4);
+        if(!player.state.held||at!==player.state.elapsed)throw Error('Hold failed '+id);
+        if(id==='Wink'&&snapshot().params.ParamEyeROpen!==0)throw Error('Wink hold failed');
+      }
+      click('reset');step(28);
       document.querySelector('[data-act="Sulky"]').click();step(89);
       if(!player.state.held)throw Error('Did not hold');
       const at=player.state.elapsed,before=snapshot().params;

@@ -114,7 +114,7 @@ function inspect(){
           if(action==='Happy')assert(scene.kitten&&scene.kitten[2]>380&&scene.kitten[3]===1,label+' kitten');
         }
         assert(r.wx-l.wx>115,label+' crossed wrists');
-        if(amount>.9&&(gesture==='shy'||gesture==='palms'))assert(r.wx-l.wx>192,label+' crossed cuffs');
+        if(amount>.9&&gesture==='catch')assert(r.wx-l.wx>225,label+' crossed cuffs');
         const gap=dist(l.positions[9],r.positions[9])*1000;
         minClearance=Math.min(minClearance,gap);
         // Neutral wrists meet under the overlapping cloth. Protect the fingers as well.
@@ -148,7 +148,7 @@ function inspect(){
 }
 // Run the real player clock from each held pose to every other pose,
 // including changes between a two-handed grip and hanging sleeves.
-function inspectHandoffs(){
+function inspectHandoffs(contact=false){
   const button={addEventListener(){},setAttribute(){}};
   global.document={querySelector:()=>button,querySelectorAll:()=>[],getElementById:()=>button,addEventListener(){}};
   global.window={addEventListener(){}};
@@ -173,9 +173,10 @@ function inspectHandoffs(){
   for(const from of Object.keys(reactions))for(const to of Object.keys(reactions)){
     if(from===to)continue;
     pairs++;
-    player.sample(0,from,2.3);
+    const stroke={Moved:3.1,Grab:3.18,Butterfly:3.5,Pat:4,Fluster:4.65};
+    player.sample(contact?1.9:0,from,contact?stroke[from]||3.1:2.3);
     player.play(to);
-    for(let i=0;i<=90;i++){
+    for(let i=0;i<=108;i++){
       frames++;
       player.tick(i*1000/60);
       const {arms,spirit:p}=scene,[l,r]=arms;
@@ -197,10 +198,11 @@ function inspectHandoffs(){
     assert.equal(scene.layers.length,1);
     assert.equal(scene.layers[0].name,to);
   }
-  console.log({pairs,frames,metrics});
+  console.log({contact,pairs,frames,metrics});
   assert(metrics.minHandGap[0]>24&&metrics.minWristGap[0]>115);
   assert(metrics.rimStep[0]<16);
   assert(metrics.wristStep[0]<26&&metrics.ghostStep[0]<42&&metrics.hemStep[0]<.03);
+  if(contact)return;
   // Seeded rapid clicks during approach, transfer and settling.
   let top=0,step=0,drift=0,active=0;
   let seed=2;
@@ -231,5 +233,5 @@ function inspectHandoffs(){
 validator.validateString(source).then(({issues,info})=>{
   console.log('glTF',issues.numErrors,'errors',issues.numWarnings,'warnings',info.totalVertexCount,'vertices');
   assert.equal(issues.numErrors+issues.numWarnings,0);
-  inspect();inspectHandoffs();
+  inspect();inspectHandoffs();inspectHandoffs(true);
 }).catch(e=>{console.error(e);process.exitCode=1});

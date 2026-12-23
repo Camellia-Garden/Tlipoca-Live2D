@@ -13,7 +13,7 @@ async function gallery(){
     await page.waitForFunction(()=>window.tlipoca);
     await page.evaluate(()=>{
       const {player}=tlipoca;
-      player.stop();player.sample(3.6,'Happy',3.6);player.pause(false);
+      player.stop();player.sample(2.48,'Pat',2.48);player.pause(false);
     });
     await page.screenshot({path:path.join(dir,'Tlipoca.png'),scale:'css'});
     const closeups=await page.evaluate(()=>{
@@ -21,23 +21,23 @@ async function gallery(){
       c.style.cssText='width:735px;height:966px';
       const sheet=document.createElement('canvas'),g=sheet.getContext('2d');
       sheet.width=1500;sheet.height=590;
-      for(const [i,id] of ['Sulky','Shy','Happy'].entries()){
-        player.sample(2.7,id,2.7);
+      for(const [i,id] of ['Butterfly','Pat','Moved'].entries()){
+        const at=[2.76,4.13,2.86][i];player.sample(at,id,at);
         const s=Math.min(c.width/1402,c.height/1842);
         const bg=g.createLinearGradient(0,0,0,590);
         bg.addColorStop(0,'#a49eae');bg.addColorStop(1,'#757184');
         g.fillStyle=bg;g.fillRect(i*500,0,500,590);
-        g.drawImage(c,c.width/2-(id==='Happy'?564:675)*s,c.height-1650*s,1240*s,1463*s,i*500,0,500,590);
+        g.drawImage(c,c.width/2-701*s,c.height-1735*s,1402*s,1654*s,i*500,0,500,590);
         if(i){g.fillStyle='#ffffff65';g.fillRect(i*500,0,1,590)}
       }
       return sheet.toDataURL().split(',')[1];
     });
-    fs.writeFileSync(path.join(dir,'Portraits.png'),Buffer.from(closeups,'base64'));
+    fs.writeFileSync(path.join(dir,'Actions.png'),Buffer.from(closeups,'base64'));
     const image=await page.evaluate(()=>{
       const {player,reactions}=tlipoca;
       const rows=[
         ['Cuddle','Spin','Sulky','Dream','Happy'],
-        ['Grab','Pinch','Dismay','Nervous','Fluster'],
+        ['Grab','Pat','Dismay','Nervous','Fluster'],
         ['Shy','Moved','Butterfly','Amazed','Victory'],
         ['Vow','Reach','Reap','Sleep','']
       ];
@@ -49,9 +49,10 @@ async function gallery(){
       const set=(id,v)=>document.querySelector('[data-id="'+id+'"] button[value="'+v+'"]').click();
       for(const [row,ids] of rows.entries())for(const [i,id] of ids.entries()){
         const x=i*340,y=row*500;
-        set('ParamOutfit',+['Reap','Pinch','Cuddle','Victory','Nervous','Moved','Sleep','Reach'].includes(id));
+        set('ParamOutfit',+['Reap','Pat','Cuddle','Victory','Nervous','Moved','Sleep','Reach'].includes(id));
         set('ParamEyeMode',+['Reap','Grab','Dream','Amazed','Dismay','Vow','Fluster'].includes(id));
-        player.sample(1.8,id,2.24);
+        const at=({Grab:3.15,Pat:4.17,Butterfly:2.76,Moved:2.85,Fluster:2})[id]||2.24;
+        player.sample(at,id,at);
         const bg=g.createRadialGradient(x+170,y+185,1,x+170,y+220,325);
         bg.addColorStop(0,'#afa8b2');bg.addColorStop(1,'#746f81');
         g.fillStyle=bg;g.fillRect(x+1,y,338,450);
@@ -74,7 +75,8 @@ async function gallery(){
       g.fillStyle='#24222b';g.fillRect(0,0,dst.width,dst.height);
       for(const [n,id] of [...Object.keys(reactions),''].entries()){
         const x=n%4*360,y=Math.floor(n/4)*352;
-        player.sample(1.8,id,2.24);
+        const at=({Grab:3.15,Pat:4.17,Butterfly:2.76,Moved:2.85,Fluster:2})[id]||2.24;
+        player.sample(at,id,at);
         g.drawImage(c,c.width*.185,c.height*.305,c.width*.63,c.height*.54,x+2,y+2,356,305);
         g.fillStyle='#fae9e7';g.font='500 22px Microsoft YaHei';g.textAlign='center';
         g.fillText(reactions[id]?.label||'待机',x+180,y+337);

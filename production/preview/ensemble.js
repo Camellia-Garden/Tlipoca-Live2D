@@ -117,14 +117,31 @@ export function createCast(model,regions,reactions,emit,rig){
       }
     }
   }
+  // Local seconds since the gesture started, captured with each source on
+  // interruption. Brushing, letting go and catching have different rhythms.
+  function contactBeat(name,t){
+    const beat=(at,down,hold,up)=>smooth((t-at)/down)*smooth((at+down+hold+up-t)/up);
+    switch(name){
+      case 'Pat':return beat(1.76,.57,.19,.62)+beat(3.27,.63,.4,.57)+beat(5.08,.49,.24,.65);
+      case 'Grab':return beat(1.78,1.07,.67,1.29)+.42*beat(5.03,.6,.19,.75);
+      case 'Butterfly':return beat(1.47,.91,1.92,.87)+.84*beat(5.36,.79,.85,.83);
+      case 'Moved':return beat(2.05,.88,.39,.96)+beat(4.98,.74,.45,.98);
+      case 'Fluster':return beat(1.86,.83,.18,.64)+.82*beat(3.58,.85,1.1,1.02);
+      default:return 0;
+    }
+  }
   function drive(bone,samples,t){
     const dir=bone.dir,side=dir<0?0:1;
-    const parts=samples.map(({name,amount,mix,trail,returning})=>{
+    const parts=samples.flatMap(({name,amount,mix,trail=mix,returning,beat})=>{
       const gesture=reactions[name]?.gesture;
       const lead=['hug','grip','pinch','cat'].includes(gesture)?-dir:dir;
       const split=gesture==='blade' ? .029:gesture==='hug' ? .072:.054;
       const u=gesture?amount+split*lead*Math.sin(Math.PI*amount)*(1-1.65*(returning||0)):0;
-      return {gesture:reactions[name]?.arm||gesture,u,mix,trail,returning};
+      const part={gesture:reactions[name]?.arm||gesture,u,mix,trail,returning};
+      const detail=reactions[name]?.detail;
+      if(!detail||!beat)return [part];
+      return [{...part,mix:mix*(1-beat),trail:trail*(1-beat)},
+        {...part,gesture:detail,mix:mix*beat,trail:trail*beat}];
     });
     const a=parts.reduce((v,p)=>v+p.u*p.mix,0);
     const drag=parts.reduce((v,p)=>v+p.mix*Math.sin(Math.PI*p.u)*(23-43*(p.returning||0)),0)
@@ -149,13 +166,18 @@ export function createCast(model,regions,reactions,emit,rig){
     const project=([x,y,z])=>[sx+(x*1000-bone.x)*5.6/(5.6-z),sy+(-y*1000-bone.y)*5.6/(5.6-z)];
     const [x,y]=project(positions[1]),[wx,wy]=project(positions[9]);
     const [gx,gy]=project(positions[16]);
-    return {dir,u,drape,drag:driver.drag,sx,sy,x,y,wx,wy,gx,gy,positions,matrices,origin,rotation:[tip[0]-origin[0],tip[1]-origin[1]]};
+    const [fx,fy]=project(rigPose.tip);
+    return {dir,u,drape,fx,fy,drag:driver.drag,sx,sy,x,y,wx,wy,gx,gy,positions,matrices,origin,rotation:[tip[0]-origin[0],tip[1]-origin[1]]};
   }
-  const cheekAngles={Happy:-.082,Cuddle:-.047,Dream:-.073,Shy:.057,Sulky:-.103,Grab:.043,Pinch:-.041,Victory:-.044,Nervous:.036,Moved:-.048,Fluster:.05,Butterfly:-.032};
+  const cheekAngles={Happy:-.082,Cuddle:-.047,Dream:-.073,Shy:.057,Sulky:-.103,Grab:.043,Pat:.046,Reap:-.022,Victory:-.044,Nervous:.036,Moved:.027,Fluster:.039,Butterfly:-.055};
   function prepare(cue){
     const {layers,time,companion=[0,0,0]}=cue;
     const primary=layers[0];
-    const samples=primary?.samples||[{name:primary?.name,amount:primary?.amount||0,mix:1,returning:primary?.returning}];
+    const raw=primary?.samples||[{name:primary?.name,amount:primary?.amount||0,mix:1,returning:primary?.returning}];
+    const samples=raw.map(v=>{
+      const elapsed=v.elapsed??cue.elapsed??time;
+      return {...v,elapsed,beat:contactBeat(v.name,elapsed)};
+    });
     // Let the cheek meet the prop during the last part of the lift.
     inclination=0;
     for(const {name,amount,mix} of samples){
@@ -246,26 +268,40 @@ export function createCast(model,regions,reactions,emit,rig){
     // Composite weighted mouth drawings without duplicating the neutral lip.
     let remaining=1;
     const lips=[];
-    for(const {name,amount,mix} of scene.layers){
+    for(const {name,amount,mix,elapsed} of scene.layers){
       const mouth=reactions[name].mouth;
       if(mouth==='still')continue;
-      const alpha=mix*(mouth==='smile'?smooth((amount-.55)/.45):smooth((amount-.12)/.8));
+      const settle=name==='Fluster'?1-smooth((elapsed-3.1)/1.45):1;
+      const alpha=mix*settle*(mouth==='smile'?smooth((amount-.55)/.45):smooth((amount-.12)/.8));
       lips.push([mouth,Math.min(1,alpha/Math.max(remaining,.0001))]);
       remaining-=alpha;
     }
     for(const [mouth,alpha] of lips.reverse())face(mouth,665,574,74,alpha);
-    for(const {name,amount:phase,mix:weight} of scene.layers){
+    for(const {name,amount:phase,mix:weight,elapsed} of scene.layers){
       const a=phase*weight;
       const {gesture,ghost}=reactions[name];
-      const arrive=smooth(phase)*weight,lift=1-phase,bob=sin(t*3.4);
+      const arrive=smooth(phase)*weight,bob=sin(t*3.4);
       const accent=id=>name===id?a:0;
       if(name==='Dismay'){
         face('shade',669,406,360,.9*a);face('stress',846,305,80,a);
       }
       props(body,gesture,phase,weight);
       if(name==='Butterfly'){
-        const wing=.36+.64*Math.abs(sin(t*7.4));
-        face('butterfly',667+lift*190,243-112*lift+5*bob,146*wing,arrive,-.09,.5,.5,95);
+        // Two landings. Only the feet follow the index finger, so opening
+        // the wings cannot make the butterfly slide off the fingertip.
+        const {fx,fy}=scene.arms[0];
+        const rise=smooth((elapsed-4.18)/.96),exit=smooth((elapsed-6.9)/1.34);
+        const land=smooth((elapsed-1.05)/1.28)*(1-rise)+smooth((elapsed-5.11)/1.13)*(1-exit);
+        const flight=1-land;
+        const wing=.32+.68*Math.abs(sin(t*7+flight*2));
+        const x=fx+(176-339*exit+58*sin(4*elapsed))*flight;
+        const y=fy+3-(231+82*sin(2.26*elapsed))*flight;
+        body('butterfly',x,y,147*wing,arrive,-.14+.26*flight*sin(5*t),.5,.875,90);
+      }
+      if(name==='Moved'){
+        const fall=smooth((elapsed-1.23)/1.66);
+        const drop=fall*(1-smooth((elapsed-2.7)/.29));
+        face('tear',776-6*fall,506+31*fall,17+4*fall,drop*arrive,-.07);
       }
       if(ghost==='dozy'){
         for(let i=0;i<2;i++){
@@ -274,6 +310,11 @@ export function createCast(model,regions,reactions,emit,rig){
         }
       }
       const floating=frame(()=>[gx,gy],()=>[gx+1,gy],0,0)();
+      if(name==='Pat'){
+        // A single small response after the second stroke.
+        const f=smooth((elapsed-3.86)/1.52);
+        floating('heart',96-14*f,-99-98*f,35+18*f,arrive*sin(Math.PI*f),.21);
+      }
       if(accent('Sulky')){
         const mark=smooth((phase-.29)/.51)*weight;
         face('anger',(scene.reaper?179:257)+4*sin(16*t),308+6*bob,98*mark,mark,.04*sin(9*t));
@@ -284,7 +325,7 @@ export function createCast(model,regions,reactions,emit,rig){
         face('flush',745,527,123,flush);
       }
       if(accent('Dream'))floating('heart',208,-101-11*bob,59,a,.18);
-      if(accent('Fluster'))floating('alarm',-112,-122+7*bob,92,arrive,.12);
+      if(accent('Fluster'))floating('alarm',-125,-113+7*bob,85,arrive*(1-smooth((elapsed-2.1)/.9)),.12);
       const shy=ghost==='shyGhost'?scene.spirit.shy*weight:0;
       if(shy&&name!=='Shy')floating('heart',name==='Reach'?67:-112,-163+11*bob,53,shy,-.25);
       if(ghost==='shine'){

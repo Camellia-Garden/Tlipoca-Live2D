@@ -290,7 +290,7 @@ async function start(){
   for(const [id,spec] of Object.entries(reactions)){
     const button=document.createElement('button');
     button.disabled=true;button.dataset.act=id;button.textContent=spec.label;
-    document.querySelector('#pairs').append(button);
+    document.querySelector('#action-grid').append(button);
   }
   const clips=Object.fromEntries(await Promise.all(Object.entries(files.Motions).map(async ([key,[item]])=>
     [key,await (await fetchOK(item.File)).json()])));
@@ -504,7 +504,7 @@ async function start(){
     params:Object.fromEntries(p.ids.map((id,i)=>[id,p.values[i]])),
     meshes:d.ids.map((id,i)=>({id,opacity:d.opacities[i],vertices:Array.from(cast.vertices(i))}))
   })};
-  status.textContent='Cubism Core　·　48 个手臂关节　·　'+Object.keys(clips).length+' 段动作';
+  status.textContent='Cubism Core　·　48 个手臂关节　·　'+Object.keys(clips).filter(id=>id!=='Idle').length+' 个动作';
   status.classList.add('ready');
 }
 start().catch(e=>{status.textContent=e.message;console.error(e)});

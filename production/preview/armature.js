@@ -54,7 +54,8 @@ export function loadArms(g){
         const r=posTrack?key(posTrack,u,3):translation;
         for(let j=0;j<3;j++)delta[j]+=r[j]*mix;
         let q=clip?key(clip.get('rotation'+node),u):rotation;
-        const active=gesture&&!(side===0&&['vow','wave'].includes(gesture)||side===1&&gesture==='cuff');
+        const active=gesture&&!(side===0&&['vow','wave','pat','stroke','wipe','dab'].includes(gesture)||
+          side===1&&['cuff','perch','offer','grip','raise'].includes(gesture));
         const wave=gesture==='wave'&&side===1;
         const arc=Math.sin(Math.PI*u);
         if(active&&i<=9){
@@ -93,7 +94,9 @@ export function loadArms(g){
       const track=clip?.get('weights'+mesh);
       return v+mix*(track?key(track,u,1)[0]:g.meshes[side].weights[0]);
     },0);
-    return {matrices,positions,rotations,drape};
+    // Match the distal length of the glTF index finger, including the last phalanx.
+    const tip=add(positions[12],rotate(rotations[12],[0,-.094*.24,0]));
+    return {matrices,positions,rotations,drape,tip};
   }
   const sample=(gesture,u,side,time)=>combine([{gesture,u,mix:1}],side,time);
   return {g,data,sample,combine,maidSleeves};

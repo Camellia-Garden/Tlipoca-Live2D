@@ -34,13 +34,14 @@ export function spiritPose(scene,body,head,home,reactions){
 }
 function trajectory(layer,scene,body,head,home,reactions){
   const {arms,time:t,dx,dy,blink}=scene;
-  const {name,amount:a=0}=layer;
+  const {name,amount:a=0,beat=0,elapsed=0}=layer;
   const {gesture,ghost,arm}=reactions[name]||{};
   const mix=(v,w,f)=>v+(w-v)*f;
   const [gx,gy]=home,sin=Math.sin;
-  const mood=spiritEase((a-.04)/.82);
-  const weight=k=>ghost===k?mood:0;
-  const accent=k=>name===k?a:0;
+  const mood=gesture==='pat'?spiritEase((a-.68)/.32)*spiritEase((elapsed-1.9)/.48):spiritEase((a-.04)/.82);
+  const settle=name==='Fluster'?spiritEase((elapsed-3.1)/1.45):0;
+  const weight=k=>mood*((ghost===k?1-settle:0)+(k==='content'?settle:0));
+  const pat=gesture==='pat',caught=gesture==='catch';
   const hug=gesture==='hug',grip=gesture==='grip'||gesture==='pinch',cuff=gesture==='cuff',nap=ghost==='dozy';
   const f=a,travel=sin(Math.PI*f);
   const wave=sin(3.4*t);
@@ -60,9 +61,20 @@ function trajectory(layer,scene,body,head,home,reactions){
       end=end.map((p,i)=>mix(p,cheek[i],close));
       size=1.43;tilt+=.12*puff;
     }
+  }else if(pat){
+    const touch=spiritEase((a-.82)/.18)*spiritEase((beat-.2)/.7);
+    const [px,py]=body.point(right.fx-13,right.fy+108);
+    end=[mix(1182,px,touch),mix(790+8*wave,py,touch)];
+    tilt=-.11+.11*beat;size=1.01;
+  }else if(caught){
+    const bounce=spiritEase((elapsed-2.14)/.53)*spiritEase((3.33-elapsed)/.66);
+    const centre=body.point((left.wx+right.wx)/2+11,(left.wy+right.wy)/2-132);
+    const lock=spiritEase((a-.45)/.53);
+    end=[mix(862,centre[0],lock)+29*bounce,mix(588,centre[1],lock)-77*bounce];
+    size=1.16;tilt=-.32*bounce+.08*wave;
   }else if(grip||cuff){
     end=body.point(left.gx-(grip?94:54),left.gy-(grip?262:242));
-    tilt=-.23+.087*wave+.08*accent('Pinch')*sin(t*15);
+    tilt=-.23+.087*wave+.17*beat;
     size=grip?1.07:1.12;
     if(arm==='bashful'){end[0]+=24;end[1]-=20;tilt+=.29;size=1.13}
   }else if(nap){
@@ -85,11 +97,11 @@ function trajectory(layer,scene,body,head,home,reactions){
     y=mix(y,mix(chest[1],end[1],join),f)+travel*(hug?26:49);
     x+=travel*(hug?45:28);
   }else{
-    y=mix(y,end[1],f)+(nap?-71:26)*travel;
+    y=mix(y,end[1],f)+(nap?-71:caught?-108:26)*travel;
     if(nap)x+=travel*133;
   }
   const rotation=f*tilt+.036*sin(2.2*t),scale=mix(1,size,f);
-  const squeeze=.105*travel+.10*dizzy*sin(8.2*t)+.065*puff;
+  const squeeze=.105*travel-(pat ? .064*beat:0)+.10*dizzy*sin(8.2*t)+.065*puff;
   const sx=scale*(1-squeeze),sy=scale*(1+squeeze*.72-.33*dozy);
   const c=Math.cos(rotation),s=Math.sin(rotation);
   const relative=([px,py])=>[((px-x)*c+(py-y)*s)/sx,((py-y)*c-(px-x)*s)/sy];
@@ -97,13 +109,13 @@ function trajectory(layer,scene,body,head,home,reactions){
   const tail=[11+25*sin(2.92*t-.75)+travel*37,265+9*sin(3*t-.5)];
   const held=grip||cuff?body.point(left.gx+9,left.gy+4):body.point(right.gx-12,right.gy+20);
   const [tx,ty]=relative(held);
-  if(grip||cuff||hug){
+  if(grip||cuff||hug||caught){
     tail[0]=mix(tail[0],Math.min(160,Math.max(-160,tx)),lock);tail[1]=mix(tail[1],Math.min(308,Math.max(65,ty)),lock);
   }
   tail[0]=mix(tail[0],90,dozy);tail[1]=mix(tail[1],116,dozy);
   // Texture-space cut line for the fingers. Keep the face protected
   // even when interrupting the pickup with another gesture.
-  const contact=hug?1-.68*spiritEase((f-.3)/.32):
+  const contact=caught?1-.57*spiritEase((f-.5)/.4):hug?1-.68*spiritEase((f-.3)/.32):
     grip||cuff?1-.44*spiritEase((f-.53)/.25):1;
   return {x,y,sx,sy,rotation,tail,blink,t,shy,dizzy,puff,dozy,weight,travel,contact,
     perch:nap?f:0,hug:hug?mood:0,grip:grip||cuff?mood:0};
@@ -165,7 +177,7 @@ export function spiritSurface(){
       }
     }
     g.save();
-    const bow=.51+.44*hug+.16*proud-.11*tear+.15*grip+.064*bob+.08*travel;
+    const bow=.51+.44*hug+.28*weight('content')*(1-hug)+.16*proud-.11*tear+.15*grip+.064*bob+.08*travel;
     g.translate(103*Math.sin(bow),-104*Math.cos(bow));g.rotate(bow+.09*lag);
     path('M0 -6 Q-22 -24 -39 -22 Q-47 -9 -36 12 Q-20 14 0 5 Q21 16 37 12 Q48 -5 39 -23 Q17 -24 0 -6Z','#f6d6d8','#bd9297',2.6);
     path('M-6 -7 Q0 -10 6 -6 L7 6 Q-1 10 -7 6Z','#f3bdc3','#bc878b',2.3);

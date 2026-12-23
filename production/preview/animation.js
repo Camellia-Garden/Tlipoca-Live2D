@@ -33,10 +33,12 @@ export function createPlayer(model,motions,draw,reactions={}){
   const state={time:0,paused:false,auto:true,follow:true,action:'',elapsed:0,hold:false,held:false};
   const target={x:0,y:0,inside:false},follow={x:0,y:0,weight:0,tilt:0,lean:0,nod:0};
   const actions=Object.keys(clips).filter(name=>name!=='Idle');
-  const automatic=actions.filter(name=>!['Wink','Reap','Moved','Dream','Sleep','Grab','Pinch'].includes(name));
+  const automatic=actions.filter(name=>!['Wink','Reap','Moved','Dream','Sleep','Grab','Pat'].includes(name));
   let layers=[],manual=false,release=0;
   let sequence=0,samples=[],source=[],velocity={},initialVelocity={};
   const duration=id=>clips[id].length;
+  // Freeze at a meaningful contact or a steady gaze, never mid blink.
+  const holdAt={Listen:1.8,Look:5.3,Wink:.9,Pat:4.02,Grab:3.17,Butterfly:3.36,Moved:2.85,Fluster:4.62};
   const holdBox=document.querySelector('#hold'),rest=document.querySelector('#reset');
   let exchange=0,next=11.6,previous='',from={},pose={},last=null,frame=0;
   // Keep the companion's last visible offset when a basic motion is cut short.
@@ -66,11 +68,15 @@ export function createPlayer(model,motions,draw,reactions={}){
     source=samples;initialVelocity=velocity;
     const old=layers[0],spec=reactions[action];
     const a=reactions[old?.name],b=spec;
-    const mask=g=>!g?0:g==='wave'||g==='vow'?2:g==='cuff'?1:3;
+    const mask=g=>!g?0:['wave','vow','pat','wipe'].includes(g)?2:['cuff','perch','grip'].includes(g)?1:3;
     const same=a?.gesture&&a.gesture===b?.gesture&&old.amount>.94&&old.samples.length===1;
     const fly=a?.ghost==='dozy'||b?.ghost==='dozy';
     const change=mask(a?.gesture)!==mask(b?.gesture);
-    exchange=!old?0:same ? (a.arm===b.arm ? .56:1.14):change?1.42:fly?1.29:a?.gesture?1.16:.74;
+    // Crossing from the outstretched left grip to the right temple takes
+    // longer than exchanging two holds on the same side.
+    const across=(from,to)=>['grip','pinch','cuff'].includes(from?.gesture)&&['pat','wipe'].includes(to?.gesture);
+    const crossBody=across(a,b)||across(b,a);
+    exchange=!old?0:same ? (a.arm===b.arm ? .56:1.14):crossBody?1.7:change?1.42:fly?1.29:a?.gesture?1.16:.74;
     from={...pose};state.action=action;
     state.elapsed=exchange&&spec?Math.min(spec.onset,.86*duration(action)*.48):0;
     previous=action;
@@ -82,8 +88,8 @@ export function createPlayer(model,motions,draw,reactions={}){
     for(const key of ['ParamCheek','ParamMouthOpenY','ParamMouthForm','ParamBrowLY','ParamBrowRY'])idle[key]=0;
     if(state.action){
       state.elapsed+=dt;
-      const peak=duration(state.action)*.48;
-      state.held=!!(manual&&state.hold&&reactions[state.action]&&state.elapsed>=peak);
+      const peak=holdAt[state.action]??duration(state.action)*.48;
+      state.held=!!(manual&&state.hold&&state.elapsed>=peak);
       if(state.held)state.elapsed=peak;
       if(state.elapsed>=duration(state.action)){
         state.held=false;source=[];
@@ -117,7 +123,7 @@ export function createPlayer(model,motions,draw,reactions={}){
         const amount=clamp(item.amount+inertia*item.speed,0,1);
         const influence=Math.max(0,item.mix+inertia*item.rate);
         const trail=Math.max(0,item.trail+inertia*item.tailRate)*(returning?1:tailWeight);
-        if(Math.max(influence*weight,trail)>.00001)contributors.push({...item,amount:returning?amount*weight:amount,
+        if(Math.max(influence*weight,trail)>.00001)contributors.push({...item,elapsed:(item.elapsed??0)+inertia*(item.advancing||0),amount:returning?amount*weight:amount,
           trail,mix:returning?influence:influence*weight});
       }
     };
@@ -132,7 +138,7 @@ export function createPlayer(model,motions,draw,reactions={}){
         // The approach accelerates early. The return takes a softer route
         // and gives the fabric time to drop after the fingers relax.
         const amount=gestureAmount(t,clip.length,spec);
-        if(amount>0&&fade>0)contributors.push({name:state.action,sequence,amount,mix:fade,trail,returning:Number(t>clip.length-spec.release)});
+        if(amount>0&&fade>0)contributors.push({name:state.action,elapsed:t,advancing:state.held?0:1,sequence,amount,mix:fade,trail,returning:Number(t>clip.length-spec.release)});
       }else if(fade<1)contributors.push({name:'',sequence,amount:0,mix:fade,trail});
       const outgoing=ease((t-clip.length+.43)/.43);
       const values=clip.sample(t);

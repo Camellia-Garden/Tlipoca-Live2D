@@ -44,20 +44,22 @@
     "ghost": "surprised",
     "gesture": "grip",
     "arm": "grip",
+    "detail": "raise",
     "onset": 1.83,
     "release": 1.69
   },
-  "Pinch": {
-    "label": "捏尾巴",
-    "mouth": "firm",
-    "drop": 7,
-    "slope": 5,
-    "shadow": 0.19,
-    "ghost": "squint",
-    "gesture": "pinch",
-    "arm": "pinch",
-    "onset": 1.76,
-    "release": 1.65
+  "Pat": {
+    "label": "摸摸头",
+    "mouth": "hush",
+    "drop": 1,
+    "slope": -2,
+    "shadow": 0,
+    "ghost": "content",
+    "gesture": "pat",
+    "arm": "pat",
+    "detail": "stroke",
+    "onset": 1.83,
+    "release": 1.74
   },
   "Dismay": {
     "label": "无语",
@@ -121,10 +123,10 @@
   },
   "Reap": {
     "label": "执镰",
-    "mouth": "firm",
-    "drop": 7,
-    "slope": 6,
-    "shadow": 0.4,
+    "mouth": "still",
+    "drop": 0,
+    "slope": 0,
+    "shadow": 0,
     "ghost": "normal",
     "gesture": "blade",
     "arm": "blade",
@@ -132,16 +134,17 @@
     "release": 1.74
   },
   "Butterfly": {
-    "label": "捧脸",
+    "label": "指尖蝶",
     "mouth": "tiny",
     "drop": -3,
     "slope": -2,
     "shadow": 0,
     "ghost": "shine",
-    "gesture": "palms",
-    "arm": "palms",
-    "onset": 1.59,
-    "release": 1.5
+    "gesture": "perch",
+    "arm": "perch",
+    "detail": "offer",
+    "onset": 1.73,
+    "release": 1.61
   },
   "Nervous": {
     "label": "紧张",
@@ -198,10 +201,11 @@
     "slope": -8,
     "shadow": 0,
     "ghost": "teary",
-    "gesture": "shy",
-    "arm": "shy",
-    "onset": 1.48,
-    "release": 1.42
+    "gesture": "wipe",
+    "arm": "wipe",
+    "detail": "dab",
+    "onset": 1.81,
+    "release": 1.72
   },
   "Fluster": {
     "label": "慌张",
@@ -210,10 +214,11 @@
     "slope": -4,
     "shadow": 0,
     "ghost": "surprised",
-    "gesture": "shy",
-    "arm": "shy",
-    "onset": 1.48,
-    "release": 1.42
+    "gesture": "catch",
+    "arm": "catch",
+    "detail": "cradle",
+    "onset": 1.52,
+    "release": 1.73
   },
   "Reach": {
     "label": "招手",
