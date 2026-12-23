@@ -70,7 +70,7 @@ export function createPlayer(model,motions,draw,reactions={}){
     const same=a?.gesture&&a.gesture===b?.gesture&&old.amount>.94&&old.samples.length===1;
     const fly=a?.ghost==='dozy'||b?.ghost==='dozy';
     const change=mask(a?.gesture)!==mask(b?.gesture);
-    exchange=!old?0:same ? .56:change?1.42:fly?1.29:a?.gesture?1.16:.74;
+    exchange=!old?0:same ? (a.arm===b.arm ? .56:1.14):change?1.42:fly?1.29:a?.gesture?1.16:.74;
     from={...pose};state.action=action;
     state.elapsed=exchange&&spec?Math.min(spec.onset,.86*duration(action)*.48):0;
     previous=action;

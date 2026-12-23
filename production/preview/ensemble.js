@@ -124,7 +124,7 @@ export function createCast(model,regions,reactions,emit,rig){
       const lead=['hug','grip','pinch','cat'].includes(gesture)?-dir:dir;
       const split=gesture==='blade' ? .029:gesture==='hug' ? .072:.054;
       const u=gesture?amount+split*lead*Math.sin(Math.PI*amount)*(1-1.65*(returning||0)):0;
-      return {gesture,u,mix,trail,returning};
+      return {gesture:reactions[name]?.arm||gesture,u,mix,trail,returning};
     });
     const a=parts.reduce((v,p)=>v+p.u*p.mix,0);
     const drag=parts.reduce((v,p)=>v+p.mix*Math.sin(Math.PI*p.u)*(23-43*(p.returning||0)),0)
@@ -151,7 +151,7 @@ export function createCast(model,regions,reactions,emit,rig){
     const [gx,gy]=project(positions[16]);
     return {dir,u,drape,drag:driver.drag,sx,sy,x,y,wx,wy,gx,gy,positions,matrices,origin,rotation:[tip[0]-origin[0],tip[1]-origin[1]]};
   }
-  const cheekAngles={Happy:-.082,Cuddle:-.047,Dream:-.058,Shy:.031,Sulky:-.044,Grab:.026,Pinch:.026};
+  const cheekAngles={Happy:-.082,Cuddle:-.047,Dream:-.073,Shy:.057,Sulky:-.103,Grab:.043,Pinch:-.041,Victory:-.044,Nervous:.036,Moved:-.048,Fluster:.05,Butterfly:-.032};
   function prepare(cue){
     const {layers,time,companion=[0,0,0]}=cue;
     const primary=layers[0];
@@ -174,12 +174,18 @@ export function createCast(model,regions,reactions,emit,rig){
     Object.assign(scene,{layers:cues,time,dx,dy,wide,arms,reaper,blink});
     // Accumulate expression controls on the same continuous weights as the arms.
     scene.expression=[0,0,0,0];
+    scene.emotion=[0,0,0,0];
+    scene.kitten=null;
     for(const {name,amount,mix} of cues){
       const {drop,slope,shadow,mouth}=reactions[name];
       const strength=mix*smooth(amount/.86);
       scene.expression[0]+=drop*strength;
       scene.expression[1]+=slope*strength;
       scene.expression[2]+=shadow*strength;
+      if(name==='Sulky')scene.emotion[0]+=strength;
+      if(name==='Shy')scene.emotion[1]+=strength;
+      if(['Amazed','Butterfly','Moved'].includes(name))scene.emotion[2]+=strength;
+      if(name==='Moved')scene.emotion[3]+=strength;
       if(mouth==='smile')scene.expression[3]+=strength;
     }
     scene.spirit=spiritPose(scene,body,head(),spirit(),reactions);
@@ -201,10 +207,16 @@ export function createCast(model,regions,reactions,emit,rig){
     const prop=smooth((a-.38)/.34)*smooth((weight-.35)/.55);
     if(gesture==='cat'){
       // Lift from between the palms and transfer the anchor to the cheek.
-      const [x,y]=body.local(...head().point(445,711));
+      const [x,y]=body.local(...head().point(451,737));
       const carryX=(arms[0].wx+arms[1].wx)/2-12,carryY=arms[1].wy-165;
       const nest=smooth((a-.68)/.32)*smooth((weight-.64)/.36);
-      body('kitten',carryX+(x-carryX)*nest,carryY+(y-carryY)*nest,314,prop,-.06+.018*bob);
+      const centre=[carryX+(x-carryX)*nest,carryY+(y-carryY)*nest];
+      const angle=-.045+.034*Math.sin(t*2.35)*nest;
+      const width=409;
+      body('kittenBody',...centre,width,prop,angle);
+      // The front paws hang over the hands. Rock around the neck, with a
+      // small delay relative to the supporting arm, never around the screen.
+      scene.kitten=[...centre,width,prop,angle+.031*nest*Math.sin(t*2.35-.86)];
     }
     if(gesture==='blade')scythe(body,a,false,weight);
 
@@ -262,11 +274,19 @@ export function createCast(model,regions,reactions,emit,rig){
         }
       }
       const floating=frame(()=>[gx,gy],()=>[gx+1,gy],0,0)();
-      if(accent('Sulky'))floating('anger',-159,-139+7*bob,78,a,-.1);
-      if(accent('Dream'))floating('heart',156,-140-11*bob,60,a,.18);
+      if(accent('Sulky')){
+        const mark=smooth((phase-.29)/.51)*weight;
+        face('anger',(scene.reaper?179:257)+4*sin(16*t),308+6*bob,98*mark,mark,.04*sin(9*t));
+      }
+      if(accent('Shy')){
+        const flush=weight*smooth((phase-.23)/.69)*(.48+.064*sin(3.1*t));
+        face('flush',580,520,118,flush);
+        face('flush',745,527,123,flush);
+      }
+      if(accent('Dream'))floating('heart',208,-101-11*bob,59,a,.18);
       if(accent('Fluster'))floating('alarm',-112,-122+7*bob,92,arrive,.12);
       const shy=ghost==='shyGhost'?scene.spirit.shy*weight:0;
-      if(shy)floating('heart',name==='Reach'?67:-112,-163+11*bob,53,shy,-.25);
+      if(shy&&name!=='Shy')floating('heart',name==='Reach'?67:-112,-163+11*bob,53,shy,-.25);
       if(ghost==='shine'){
         for(let i=0;i<3;i++){
           const v=.5+.5*sin(5*t+2*i);
@@ -279,5 +299,8 @@ export function createCast(model,regions,reactions,emit,rig){
       }
     }
   }
-  return {prepare,render,lining,underlay,vertices,behind};
+  function paws(){
+    if(scene.kitten)shoulder()('kitten',...scene.kitten);
+  }
+  return {prepare,render,lining,underlay,vertices,behind,paws};
 }

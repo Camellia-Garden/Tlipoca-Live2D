@@ -103,9 +103,16 @@ function inspect(){
         frames++;
         const time=i/60,amount=gestureAmount(time,length,{onset,release});
         const scene=cast.prepare({time,action,elapsed:time,length,layers:[{name:action,amount,returning:time>length-release}]});
-        cast.lining();cast.underlay();cast.behind();cast.render();
+        cast.lining();cast.underlay();cast.behind();cast.render();cast.paws();
         const {arms,spirit:p}=scene,[l,r]=arms;
         const label=[action,outfit,i].join(' ');
+        if(amount===1){
+          const covered=['Dream','Sulky'].includes(action);
+          assert.equal(p.y-118*p.sy<574&&p.y+110*p.sy>574&&Math.abs(p.x-665)<95,covered,label+' mouth coverage');
+          if(covered)assert(p.y-118*p.sy>515,label+' eye clearance');
+          assert.equal(scene.emotion[1],Number(action==='Shy'),label+' flush');
+          if(action==='Happy')assert(scene.kitten&&scene.kitten[2]>380&&scene.kitten[3]===1,label+' kitten');
+        }
         assert(r.wx-l.wx>115,label+' crossed wrists');
         if(amount>.9&&(gesture==='shy'||gesture==='palms'))assert(r.wx-l.wx>192,label+' crossed cuffs');
         const gap=dist(l.positions[9],r.positions[9])*1000;

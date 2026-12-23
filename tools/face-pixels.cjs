@@ -59,7 +59,17 @@ module.exports=async function facialPixels(){
       const k=offset(cx+x,cy+y);
       if(pixels[k]-pixels[k+1]>78&&pixels[k]>125)leak++;
     }
-    return {red,brow,leak,arc:(lash[0]+lash[2])/2-lash[1]};
+    // Read inside the lips and below the eye in the moving face frame.
+    // The spirit is white, the lips are inked and the blush is warm.
+    const mean=(cx,cy,r)=>{
+      let green=0,n=0;
+      for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){
+        green+=pixels[offset(cx+i,cy+j)+1];n++;
+      }
+      return green/n;
+    };
+    const lips=mean(665,574,2),cheek=mean(745,528,6);
+    return {red,brow,leak,lips,cheek,arc:(lash[0]+lash[2])/2-lash[1]};
   }
   let maxBrowDrift=0,minOpenRatio=1,combinations=0;
   for(const outfit of [0,1])for(const mode of [0,1]){
@@ -67,7 +77,10 @@ module.exports=async function facialPixels(){
     const ref=readFace(mode);
     for(const action of Object.keys(reactions)){
       player.sample(1.8,action,2.24);
-      const {red,brow,arc,leak}=readFace(mode);
+      const {red,brow,arc,leak,lips,cheek}=readFace(mode);
+      const covered=action==='Sulky'||action==='Dream';
+      if((lips>250)!==covered)throw Error('Lip coverage '+[action,outfit,mode,lips]);
+      if((ref.cheek-cheek>12)!==(action==='Shy'))throw Error('Cheek color '+[action,outfit,mode,ref.cheek-cheek]);
       const closed=action==='Sleep'||action==='Happy';
       if(closed&&(leak>3||!(action==='Happy'?arc>1:arc<0)))
         throw Error('Closed lid '+[action,outfit,mode,arc,leak]);

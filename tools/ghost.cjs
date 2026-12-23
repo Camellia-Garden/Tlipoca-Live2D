@@ -55,7 +55,7 @@ module.exports=async function ghostCoverage(){
   for(const id of Object.keys(tlipoca.reactions))lengths[id]=(await (await fetch(refs[id][0].File)).json()).Meta.Duration;
   for(const o of [0,1]){
     select(o);
-    for(const id of ['Grab','Pinch','Dismay','Cuddle','Spin','Sulky','Dream','Reach']){
+    for(const id of ['Shy','Grab','Pinch','Dismay','Cuddle','Spin','Sulky','Dream','Reach']){
       for(const t of [.37,.58,.71,.82,.96,1.15,1.42,2.24,lengths[id]*.48,...[1.58,1.24,.94,.71,.51,.27].map(v=>lengths[id]-v)]){
         player.sample(t,id,t);
         check([o,id,t]);
@@ -63,7 +63,7 @@ module.exports=async function ghostCoverage(){
     }
     player.sample(0,'Cuddle',2.3);player.state.hold=true;
     let now=0;
-    for(const id of ['Grab','Sleep','Dream','Dismay','Reach','Cuddle']){
+    for(const id of ['Sulky','Cuddle','Shy','Grab','Sleep','Dream','Dismay','Reach','Cuddle']){
       player.play(id);
       for(let i=0;i<33;i++){
         player.tick(now+=50);

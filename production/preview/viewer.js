@@ -21,6 +21,7 @@ uniform sampler2D atlas;
 uniform float opacity,part,contactLine;
 uniform vec2 gaze;
 uniform vec4 expression; // lash drop, inner slope, shadow, smiling arc
+uniform vec4 emotion; // sulky, shy, bright, teary
 uniform mat2 delta;
 uniform float phase;
 
@@ -34,15 +35,44 @@ vec2 upperLash(vec2 xy,vec2 center,bool stacked){
   float d=q.y-rim;
   float v=smoothstep(-24.,-5.,d)*(1.-smoothstep(5.,stacked?16.:30.,d));
   float shift=expression.x+expression.y*(left?x:-x);
+  // Flatten the high arch towards a nearly level lash in the sulky portrait.
+  shift+=emotion.x*(5.-16.*x*x-(left?-1.:7.)*x);
   xy.y-=shift*(stacked?.45:1.)*v*(1.-smoothstep(29.,50.,abs(q.x)));
   return xy;
 }
-vec4 shadeIris(vec4 c,vec2 q){
+vec4 shadeIris(vec4 c,vec2 q,float stacked){
   float color=smoothstep(.14,.32,c.r-c.g);
   float above=1.-smoothstep(-3.,10.,q.y);
   float glint=smoothstep(.69,.87,c.g)*(1.-smoothstep(19.,23.,length(q)));
   vec3 shaded=mix(vec3(.99,.31,.36),vec3(.32,.07,.09),above);
-  c.rgb=mix(c.rgb,shaded,expression.z*max(color,glint));
+  c.rgb=mix(c.rgb,shaded,max(0.,expression.z-emotion.x)*max(color,glint));
+  // The 3183 eyes have a hard horizontal division, no pupil or white
+  // catchlight, and a narrow dark outline. Do not stain the sclera.
+  vec2 v=q/mix(vec2(25.,26.),vec2(32.,18.),stacked);
+  float disk=1.-smoothstep(.89,1.04,length(v));
+  vec3 red=mix(vec3(.49,.105,.132),vec3(.985,.294,.345),smoothstep(.04,.12,v.y));
+  float inner=art.x<666.?v.x:-v.x;
+  float lid=v.y+.49-.13*inner-.055*v.x*v.x;
+  float inside=smoothstep(-.03,.05,lid);
+  float edge=smoothstep(.88,.99,length(v))*(1.-smoothstep(.26,1.,v.y));
+  vec3 ink=vec3(.185,.057,.074);
+  vec3 iris=mix(red,ink,edge);
+  float outline=smoothstep(-.32,-.18,lid)*(1.-inside);
+  float width=1.-smoothstep(1.04,1.72-.49*stacked,abs(v.x));
+  // For the stacked eyes use their painted boundaries, not a second
+  // ellipse. Both irises are clipped differently by the fringe and lashes.
+  float splitFill=max(smoothstep(.135,.29,c.r-c.g),glint*disk);
+  float fill=mix(disk,splitFill,stacked);
+  c.rgb=mix(c.rgb,mix(iris,red,stacked),emotion.x*fill*inside);
+  c.rgb=mix(c.rgb,ink,emotion.x*outline*width);
+  float bright=emotion.z+.36*emotion.y;
+  float halo=exp(-dot(v-vec2(0.,.48),v-vec2(0.,.48))*3.6);
+  c.rgb+=vec3(.12,.085,.037)*halo*bright*disk;
+  vec2 spot=v-vec2(-.24,.48);
+  float pin=1.-smoothstep(.04,.13,length(spot));
+  c.rgb=mix(c.rgb,vec3(1.,.96,.89),pin*bright);
+  float water=smoothstep(.51,.86,v.y)*(1.-smoothstep(.86,1.,v.y));
+  c.rgb=mix(c.rgb,vec3(1.,.87,.8),.85*emotion.w*water*disk);
   return c;
 }
 vec2 track(vec2 xy,vec2 center,bool stacked){
@@ -51,7 +81,8 @@ vec2 track(vec2 xy,vec2 center,bool stacked){
   float field=1.-smoothstep(23.,43.,abs(q.x));
   field*=stacked?smoothstep(-13.,-4.,q.y)*(1.-smoothstep(10.,19.,q.y)):
     smoothstep(-30.,-15.,q.y)*(1.-smoothstep(15.,30.,q.y));
-  return xy-gaze*(stacked?vec2(3.2,-1.2):vec2(4.5,-2.25))*field;
+  vec2 look=gaze*(1.+.62*emotion.y);
+  return xy-look*(stacked?vec2(3.2,-1.2):vec2(4.5,-2.25))*field;
 }
 float band(float y,float a,float b,float c,float d){
   return mix(c,d,clamp((y-a)/(b-a),0.,1.));
@@ -104,6 +135,7 @@ vec4 changingEye(){
   float edge=smoothstep(447.,494.,y)*(1.-smoothstep(543.,575.,x));
   vec2 twin=vec2(x-(dx-2.*wing)*(1.-lift)+.27*edge*(b-y)*area,mix(y,b,area)-5.*(1.-lift)*wing*(1.-area));
   bool upper=twin.y<471.;
+  vec2 splitLocal=twin-(upper?vec2(581.,445.):vec2(577.,490.));
   twin=track(twin,upper?vec2(581.,445.):vec2(577.,490.),true);
   vec4 c=texture2D(atlas,(splitMap*vec3(twin,1.)).xy);
   // Two warm catchlights move with the iris. The top one peaks briefly as the slit opens.
@@ -116,8 +148,10 @@ vec4 changingEye(){
   float fleck=1.-smoothstep(.7,1.7,length(q-vec2(upper?-6.:4.,1.2)));
   c.rgb+=vec3(.36,.085,.048)*halo*shine*(.55+peak);
   c.rgb=mix(c.rgb,vec3(1.,.964,.91),clamp((spot+.68*fleck)*shine*(.92+peak*.24),0.,1.));
+  c=shadeIris(c,splitLocal,1.);
   if(phase>=1.)return lashCoverage(c,texture2D(atlas,(splitMap*vec3(art,1.)).xy));
   vec4 orig=texture2D(atlas,(normalMap*vec3(single,1.)).xy);
+  orig=shadeIris(orig,vec2(x,a)-vec2(581.,461.),0.);
   float lower=smoothstep(rim-1.,start+1.,y);
   vec4 base=texture2D(atlas,(normalMap*vec3(art,1.)).xy);
   // The atlas has transparent padding around each cutout. Preserve the fixed silhouette.
@@ -153,10 +187,30 @@ void main(){
     gl_FragColor=vec4(0.);
     return;
   }
+  if(part==7.||part==8.){
+    // The PSD brow rectangles also contain strands of hair. Pin all four
+    // borders to the base and move only the thin band of ink in the centre.
+    bool left=part==7.;
+    float dx=art.x-(left?573.:764.);
+    float slope=clamp(.013*expression.y+.044*emotion.x,-.11,.12);
+    float y0=left?365.:375.,y1=left?393.:410.;
+    float arc=left?378.-.12*dx+.0038*dx*dx:390.+.11*dx+.004*dx*dx;
+    float outer=left?smoothstep(545.,552.,art.x)*(1.-smoothstep(579.,588.,art.x)):
+      smoothstep(733.,742.,art.x)*(1.-smoothstep(800.,809.,art.x));
+    float dest=arc+(left?1.:-1.)*slope*dx*outer;
+    float y=art.y;
+    if(y>y0&&y<y1&&outer>0.){
+      if(y<dest-2.)y=band(y,y0,dest-2.,y0,arc-2.);
+      else if(y>dest+2.)y=band(y,dest+2.,y1,arc+2.,y1);
+      else y+=arc-dest;
+    }
+    vec4 brow=texture2D(atlas,st+delta*vec2(0.,y-art.y));
+    gl_FragColor=vec4(brow.rgb*brow.a,brow.a)*opacity;
+    return;
+  }
   if(part==1.||part==3.){
     vec4 eye=changingEye();
-    float height=mix(461.,art.y<471.?445.:490.,phase);
-    eye=shadeIris(eye,art-vec2(581.,height));
+    if(phase<=0.)eye=shadeIris(eye,art-vec2(581.,461.),0.);
     gl_FragColor=vec4(eye.rgb*eye.a,eye.a);
     return;
   }
@@ -218,7 +272,7 @@ void main(){
     }
   }
   vec4 c=texture2D(atlas,coord);
-  if(part==2.)c=shadeIris(lashCoverage(c,texture2D(atlas,st)),art-vec2(753.,470.));
+  if(part==2.)c=shadeIris(lashCoverage(c,texture2D(atlas,st)),art-vec2(753.,470.),0.);
   gl_FragColor=vec4(c.rgb*c.a,c.a)*alpha;
 }`;
 async function start(){
@@ -260,7 +314,7 @@ async function start(){
   gl.useProgram(program);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   const u=name=>gl.getUniformLocation(program,name),scale=u('scale'),center=u('center'),opacity=u('opacity');
   const pos=gl.getAttribLocation(program,'pos'),uv=gl.getAttribLocation(program,'uv'),rest=gl.getAttribLocation(program,'rest');
-  const expression=u('expression'),part=u('part'),gaze=u('gaze'),delta=u('delta');
+  const expression=u('expression'),emotion=u('emotion'),part=u('part'),gaze=u('gaze'),delta=u('delta');
   for(const loc of [pos,uv,rest])gl.enableVertexAttribArray(loc);
   const textures=await Promise.all([...files.Textures,files.sheet||"cast.png"].map(async file=>{
     const im=new Image();im.src=file;await im.decode();
@@ -276,7 +330,7 @@ async function start(){
   }
   model.update();
   const ci=model.canvasinfo,units=ci.PixelsPerUnit;
-  const kinds={Eye_Normal:1,Eye_Fixed:2,Eye_Split:3,Lid_Right:4,Lid_Left:5,Lid_Twin:6};
+  const kinds={Eye_Normal:1,Eye_Fixed:2,Eye_Split:3,Lid_Right:4,Lid_Left:5,Lid_Twin:6,Brow_A:7,Brow_B:8};
   // Compute the UV mapping from each mesh, so rotating a texture in the atlas is safe.
   function atlasTransform(a,t){
     for(let j=4;j<a.length;j+=2){
@@ -320,7 +374,7 @@ async function start(){
       quad[k*4+1]=(ci.CanvasOriginY-y-Y)/units;
       quad[k*4+2]=(tx+i*tw)/4096;quad[k*4+3]=1-(ty+V*th)/4096;
     }
-    if(rect===regions.kitten){
+    if(rect===regions.kittenBody){
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.ALWAYS);gl.uniform1f(part,-6);
     }
     gl.uniform1f(opacity,a);gl.bufferSubData(gl.ARRAY_BUFFER,0,quad);
@@ -350,6 +404,7 @@ async function start(){
     gl.uniform2f(scale,2*s*units/w,2*s*units/h);
     gl.uniform2f(center,zoom?(666-ci.CanvasOriginX)/units:scene.wide*29/units,zoom?(ci.CanvasOriginY-403)/units:(h/s-ci.CanvasHeight+36)/(2*units));
     gl.uniform4fv(expression,scene.expression);
+    gl.uniform4fv(emotion,scene.emotion);
     gl.uniform2f(gaze,p.values[gazeX],p.values[gazeY]);
     {
       attachments(cast.behind);
@@ -405,6 +460,7 @@ async function start(){
       });
       paintArms(scene,s,origin,program,true);
       for(const loc of [pos,uv,rest])gl.enableVertexAttribArray(loc);
+      if(scene.kitten)attachments(cast.paws);
     }
     function frontCloth(i,kind){
       const b=meshes[i];

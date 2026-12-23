@@ -20,7 +20,12 @@ async function cut(name,id,x,y,w,h,outline,filter='none'){
 }
 async function partsFromPortraits(){
   // Hands and the spirit now have continuous geometry in the player.
-  await cut('kitten',3499,278,527,267,353,'M281 670 L321 664 L305 634 L329 644 Q345 573 369 539 L414 589 L437 592 Q499 560 536 559 Q537 642 516 662 L526 676 L503 692 L489 714 L461 755 L425 794 L405 849 L317 870 Q283 862 309 798 L375 794 L386 760 Q286 795 287 744 Q290 714 332 699 L330 679 L282 678Z');
+  // 3499: keep the window between the paws open. The hind leg is cradled
+  // behind the ruffle, the ear, whiskers and both hanging paws pass in front.
+  await cut('kittenBody',3499,250,500,360,450,
+    'M387 762 L461 754 L463 787 Q438 790 423 853 L396 921 Q365 913 401 856 Q372 867 316 869 Q291 844 309 801 Q320 793 368 793 L380 771Z');
+  await cut('kitten',3499,250,500,360,450,
+    'M356 616 Q362 564 393 532 Q414 546 437 590 L453 592 Q503 555 538 557 Q545 589 531 643 L516 685 L500 711 Q472 770 435 788 Q400 800 385 776 Q378 759 401 729 L393 729 Q356 772 317 773 Q282 771 287 736 Q292 713 337 698 L330 676 L300 678 L300 671 L329 669 L333 652 L312 639 L314 634 L336 644Z');
   await cut('blade',3865,0,0,1900,1050,'M0 0 H1900 V1050 H1630 L1391 891 L1232 1050 L1159 1050 L1351 719 L1200 440 L1080 399 L900 277 L440 258 L0 290Z');
 }
 function extras(){
@@ -62,7 +67,13 @@ function extras(){
   art('tear',28,54,p=>{p('M10 2 C12 23 25 28 23 41 Q20 55 7 49 Q-1 42 5 29Z','#deeff5dc','#a78284',1.4);p('M10 32 Q5 41 10 44',null,'white',3)});
   art('star',92,108,p=>p('M46 3 Q50 47 88 54 Q51 58 46 105 Q40 60 4 54 Q41 48 46 3Z','#fff9cc','#bc8470',3));
   art('heart',90,80,p=>p('M45 75 C-40 22 24 -20 45 19 C69 -20 127 22 45 75Z','#f4b6c3','#aa6570',3));
-  art('anger',111,85,p=>p('M6 9 Q10 34 32 27 T62 39 M44 56 Q54 78 78 69 T105 80',null,'#8e323d',8));
+  art('anger',111,104,p=>p('M8 7 Q11 29 25 23 T46 34 Q49 49 64 46 Q76 44 86 52 M23 73 Q26 88 37 83 T52 91 Q55 99 65 94',null,'#99323c',10));
+  art('flush',174,100,(p,g)=>{
+    g.translate(87,50);g.scale(1,.53);
+    const fade=g.createRadialGradient(0,0,3,0,0,86);
+    fade.addColorStop(0,'#ff918baf');fade.addColorStop(.49,'#ff999375');fade.addColorStop(1,'#ffacaa00');
+    g.fillStyle=fade;g.fillRect(-87,-90,174,180);
+  });
   art('stress',90,123,p=>{for(let i=0;i<5;i++)p('M'+(12+i*15)+' 4 v'+[60,106,78,96,59][i],null,'#66516fb8',4)});
   art('zed',50,48,p=>p('M7 8 L38 7 L11 39 L44 39',null,'#4b404d',8));
   art('shade',340,170,(p,g)=>{
@@ -86,6 +97,8 @@ function extras(){
   const lips={
     smile:'M14 24 Q19 27 29 28 M39 28 Q51 28 60 22',
     uneasy:'M22 24 Q25 27 29 27 M36 26 Q45 25 51 28',
+    quiver:'M19 23 Q21 26 26 27 M33 26 Q41 25 53 28',
+    gasp:'M28 26 C29 17 46 17 46 26 C46 34 29 35 28 26Z',
     pout:'M24 28 Q36 21 49 27',
     firm:'M26 26 L48 25',
     hush:'M30 25 Q36 27 44 25',
@@ -98,7 +111,7 @@ function extras(){
     const a=g.createRadialGradient(37,26,11,37,26,22);
     a.addColorStop(0,'#fff7f6');a.addColorStop(1,'#fff7f600');
     g.fillStyle=a;g.fillRect(0,0,74,52);
-    const parted=name==='tiny'||name==='breath';
+    const parted=name==='tiny'||name==='breath'||name==='gasp';
     p(path,parted?'#d88780':null,parted?'#854e48':'#98635f',parted?1.8:2.25);
   });
 }

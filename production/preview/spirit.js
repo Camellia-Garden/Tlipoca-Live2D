@@ -35,7 +35,7 @@ export function spiritPose(scene,body,head,home,reactions){
 function trajectory(layer,scene,body,head,home,reactions){
   const {arms,time:t,dx,dy,blink}=scene;
   const {name,amount:a=0}=layer;
-  const {gesture,ghost}=reactions[name]||{};
+  const {gesture,ghost,arm}=reactions[name]||{};
   const mix=(v,w,f)=>v+(w-v)*f;
   const [gx,gy]=home,sin=Math.sin;
   const mood=spiritEase((a-.04)/.82);
@@ -52,10 +52,19 @@ function trajectory(layer,scene,body,head,home,reactions){
   if(hug){
     end=body.point((left.wx+right.wx)/2+28,(left.wy+right.wy)/2-193);
     size=1.53;tilt=.18+.045*wave+.091*dizzy*sin(8*t)+.024*puff*sin(23*t);
+    if(arm==='shelter'){
+      // Seat the ghost over the lips, well below the lower eye in split mode.
+      // Only the final approach is head-relative. The forearms carry the tail.
+      const cheek=head.point(name==='Sulky'?611:642,709);
+      const close=spiritEase((a-.63)/.37);
+      end=end.map((p,i)=>mix(p,cheek[i],close));
+      size=1.43;tilt+=.12*puff;
+    }
   }else if(grip||cuff){
     end=body.point(left.gx-(grip?94:54),left.gy-(grip?262:242));
     tilt=-.23+.087*wave+.08*accent('Pinch')*sin(t*15);
     size=grip?1.07:1.12;
+    if(arm==='bashful'){end[0]+=24;end[1]-=20;tilt+=.29;size=1.13}
   }else if(nap){
     end=head.point(679,86);size=.82;tilt=.06*wave;
   }else if(gesture==='blade'){
@@ -125,7 +134,12 @@ export function spiritSurface(){
     const bend=1-1.75*hug-.33*grip;
     const a=76*bend+13*lag;
     // Two curves on the far and near sides share the exact same free tip.
-    const body='M-115 5 C-115 -65 -64 -118 10 -118 C80 -118 '+r+' -67 '+r+' 7 '+
+    // Split the upper curves near their midpoints. Round out the cheeks as
+    // the angry face forms without changing the points at the forehead.
+    const cheek=22*puff;
+    const body='M-115 5 C'+(-115-cheek)+' -30 '+(-102.25-cheek)+' -60.75 -80.25 -82.75 '+
+      'C-58.25 -104.75 -27 -118 10 -118 C45 -118 '+(42.5+r*.25)+' -105.25 '+(31.25+r*.5)+' -83.25 '+
+      'C'+(20+r*.75+cheek)+' -61.75 '+(r+cheek)+' -30 '+r+' 7 '+
       'C'+r+' '+(base+21)+' '+(x+74+18*bend)+' '+(y-54)+' '+x+' '+y+
       ' C'+(x+a)+' '+(y-109+50*dozy)+' -115 '+(base+36)+' -115 5Z';
     const fill=g.createLinearGradient(-20,-94,56,268);
@@ -139,6 +153,17 @@ export function spiritSurface(){
       g.globalAlpha=gloom;g.fillStyle=dim;g.fillRect(-120,-130,240,165);g.globalAlpha=1;
     }
     g.restore();
+    // Two little forepaws tucked into the puffed body in portrait 3183.
+    if(puff){
+      for(const side of [-1,1]){
+        g.save();g.translate(side<0?-100:42,(side<0?32:55)+5*bob*side);g.rotate(-.31+.06*lag);
+        g.scale(puff,puff);g.globalAlpha=puff;
+        const paw=g.createLinearGradient(0,-9,0,30);
+        paw.addColorStop(0,'#f8f7f600');paw.addColorStop(.5,'#f9f8f7');paw.addColorStop(1,'#eeeae9');
+        path('M-18 -8 C-50 29 -26 47 15 17 Q28 9 30 -1',paw,'#a8999a',2.6);
+        g.restore();
+      }
+    }
     g.save();
     const bow=.51+.44*hug+.16*proud-.11*tear+.15*grip+.064*bob+.08*travel;
     g.translate(103*Math.sin(bow),-104*Math.cos(bow));g.rotate(bow+.09*lag);
@@ -147,20 +172,26 @@ export function spiritSurface(){
     g.restore();
     g.save();g.translate(-26+26*hug+32*grip+13*shy,-35+6*hug+14*dozy+8*grip);
     g.rotate(.04-.08*hug+.15*shy);
-    g.globalAlpha=Math.min(1,hug+shy+.57*tear+.34*proud+.35*shine+.42*surprise);
-    if(shy)oval(0,8,27,8,'#fbd5da',-.12);
+    if(puff||shy){
+      g.globalAlpha=puff;
+      oval(0,-8,36,9,'#e6dcdf',.03);
+      g.globalAlpha=shy;
+      oval(0,-8,36,9,'#f5d6d8',.03);
+    }
+    g.globalAlpha=Math.min(1,hug+shy+.57*tear+.34*proud+.35*shine+.42*surprise)*Math.max(0,1-puff-shy);
     for(const dir of [-1,1])oval(dir*66,29,17,6,'#f6c7ce');
     g.globalAlpha=1;
     for(const d of [-1,1]){
-      g.save();g.translate(46*d,0);
+      g.save();g.translate((46-9*shy)*d,0);
       const wink=d===1?blink:0;
       const curve=content+dozy+gloom+squint+wink+proud;
-      const radius=1-.86*curve-.8*surprise-.72*puff;
+      const radius=1-.86*curve-.8*surprise-.72*puff-.55*shy;
       // The long axis swings down into a curved lid. Sharp and spiral
       // expressions grow from the same pupil, without replacing its sprite.
-      const angle=.18+d*(1.16*shy+1.11*puff+.63*nervous+.34*proud-.25*tear)+curve*1.38;
+      const angle=.18*(1-puff)+d*(-1.06*shy+.99*puff+.63*nervous+.34*proud-.25*tear)+curve*1.38;
       g.rotate(angle);
-      const radiusX=7.1*radius+1.2;
+      const radiusX=7.1*radius+1.2+1.2*puff;
+      g.globalAlpha=1-.17*puff-.17*shy;
       g.beginPath();
       g.moveTo(0,-12-4*curve);g.quadraticCurveTo(1+curve*13-20*dozy,0,0,12+4*curve);
       g.strokeStyle=ink;g.lineWidth=Math.max(1,2*radiusX)*(1-.81*dizzy-.7*shine);
@@ -193,8 +224,8 @@ export function spiritSurface(){
         g.globalAlpha=surprise;g.beginPath();g.ellipse(0,0,6+8*surprise,16,0,0,6.284);
         g.fillStyle='white';g.fill();g.lineWidth=2.5;g.strokeStyle='#857174';g.stroke();
       }
-      if(squint>0||puff>0){
-        g.globalAlpha=Math.min(1,squint+puff);g.rotate(.26*d);
+      if(squint>0){
+        g.globalAlpha=Math.min(1,squint);g.rotate(.26*d);
         path('M-14 2 Q0 -6 14 4',null,ink,4.2);
       }
       g.restore();
@@ -203,7 +234,17 @@ export function spiritSurface(){
     g.globalAlpha=Math.min(1,speak);
     if(speak){
       const k=7*proud-6*tear-4*nervous+5*content+6*shine-5*puff-6*gloom-4*shy;
+      g.globalAlpha*=Math.max(0,1-puff-shy);
       path('M-8 26 Q0 '+(26+k*2)+' 8 26',null,'#8b696b',2.4);
+      if(puff){
+        g.globalAlpha=puff;
+        path('M-14 14 Q-6 8 6 15 Q8 10 14 10 M6 15 Q1 19 1 24',null,'#966e76',3.8);
+      }
+      if(shy){
+        g.globalAlpha=shy;
+        path('M-54 26 Q-39 5 -15 13 Q-10 29 -36 52 M15 13 Q35 5 54 26 M15 13 Q10 29 36 52',null,'#a47980',3.5);
+      }
+      g.globalAlpha=Math.min(1,speak);
       if(surprise+dizzy>0)oval(0,29,5*(surprise+dizzy),7*(surprise+dizzy),'#b67b79');
     }
     g.restore();return surface;

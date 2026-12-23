@@ -37,7 +37,7 @@ const roll=r=>axis(Y,r),curl=r=>axis([1,0,0],-r),fan=r=>axis([0,0,1],-r);
 const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
 const xyz=([x,y,z])=>[x/1000,-y/1000,z/1000],quat=([x,y,z,w])=>[-x,y,-z,w];
 const A=336,B=398,F=A+B;
-const actions=[...new Set(Object.values(require('../production/model/ensemble/reactions.json')).map(r=>r.gesture).filter(Boolean))];
+const actions=[...new Set(Object.values(require('../production/model/ensemble/reactions.json')).map(r=>r.arm).filter(Boolean))];
 const samples=40;
 const timelines=accessor(Array.from({length:samples+1},(_,i)=>i/samples),'SCALAR',5126,true);
 for(const name of actions)g.animations.push({name,samplers:[],channels:[]});
@@ -49,7 +49,9 @@ function target(name,s){
     case 'shy':return [-s*43,-152,359,1.68];
     case 'palms':return [s*1,-155,341,2.22];
     case 'hug':return left?[-29,68,371,2.36]:[-79,187,489,2.31];
-    case 'cat':return left?[-168,-114,355,2.14]:[-256,-53,386,2.42];
+    case 'shelter':return left?[-76,-67,346,2.04]:[-160,67,408,2.34];
+    case 'bashful':return left?[-148,98,334,1.66]:[-117,18,306,2.13];
+    case 'cat':return left?[-151,-18,345,2.21]:[-237,-34,428,2.45];
     case 'pinch':return left?[-135,76,349,1.69]:[-68,104,321,2.05];
     case 'grip':return left?[-157,55,332,1.84]:[-57,47,293,1.99];
     case 'cuff':return left?[-188,27,305,1.43]:null;
@@ -61,9 +63,11 @@ function target(name,s){
 // An open palm has a long metacarpal section, offset knuckles and an
 // opposable thumb. Aim the palm first, then curl the digits individually.
 function handPose(name,s,t,shoulder,bend,base,result){
+  if(name==='shelter')name='hug';
+  if(name==='bashful'&&s<0)name='pinch';
   const left=s<0,holding=left&&['grip','pinch','cuff'].includes(name);
   const target={
-    wave:[.12,-1,.21],vow:[-.70,-.62,.51],cat:left?[.37,-.54,.72]:[-.71,-.40,.54],
+    wave:[.12,-1,.21],vow:[-.70,-.62,.51],cat:left?[.58,-.48,.48]:[-.61,-.64,.39],bashful:[-.41,-.75,.29],
     hug:left?[.84,-.34,.54]:[-.84,-.33,.61],
     shy:[-.23*s,-.83,.47],palms:[-.32*s,-.94,.18],
     pinch:left?[.32,-.85,.26]:[-.46,-.57,.56],
@@ -88,8 +92,8 @@ function handPose(name,s,t,shoulder,bend,base,result){
   }
   result.Wrist=wrist;
   const easeIn=ease((t-.02)/.86);
-  const open=name==='wave',shy=name==='shy';
-  const bends=holding&&name==='pinch'?[.32,.52,.63,.71]:holding?(name==='grip'?[.42,.57,.65,.74]:[.23,.42,.54,.63]):shy?[.48,.55,.59,.65]:
+  const open=name==='wave',shy=name==='shy'||name==='bashful';
+  const bends=holding&&name==='pinch'?[.32,.52,.63,.71]:holding?(name==='grip'?[.42,.57,.65,.74]:[.23,.42,.54,.63]):name==='cat'?[.31,.37,.43,.54]:shy?[.48,.55,.59,.65]:
     open?[.046,.068,.094,.19]:name==='blade'?[.5,.72,.76,.79]:
     name==='grip'?[.20,.31,.44,.5]:name==='hug'?[.12,.18,.24,.34]:[.092,.128,.18,.26];
   for(let i=0;i<4;i++){
@@ -139,8 +143,8 @@ function pose(name,s,t){
 
   const turn=s*(.58+(twist-.58)*ease(t));
   const wave=name==='wave'&&t>0;
-  const reaching=(name==='grip'||name==='pinch'||name==='cuff')&&s<0;
-  const tilt=reaching ? .59 : name==='hug' ? .46 : .23;
+  const reaching=(name==='grip'||name==='pinch'||name==='bashful'||name==='cuff')&&s<0;
+  const tilt=reaching ? .59 : (name==='hug'||name==='shelter') ? .46 : .23;
   const hand=product(product(curl(-.16*(1-t)-.30*k),roll(turn)),product(curl(-.06-.11*k),fan(s*(wave ? .29 : tilt)*t)));
   handPose(name,s,t,shoulder,bend,hand,result);
   return result;
