@@ -20,10 +20,15 @@ async function cut(name,id,x,y,w,h,outline,filter='none'){
 }
 async function partsFromPortraits(){
   // Hands and the spirit now have continuous geometry in the player.
-  // 3499: keep the window between the paws open. The hind leg is cradled
-  // behind the ruffle, the ear, whiskers and both hanging paws pass in front.
+  // Keep the exact two visible contours of portrait 3499. Bridge the
+  // masked chest under the two paws, behind the forward bell and fingers.
   await cut('kittenBody',3499,250,500,360,450,
     'M387 762 L461 754 L463 787 Q438 790 423 853 L396 921 Q365 913 401 856 Q372 867 316 869 Q291 844 309 801 Q320 793 368 793 L380 771Z');
+  const g=parts.at(-1).c.getContext('2d');
+  g.globalCompositeOperation='destination-over';
+  g.fillStyle='#242125';g.strokeStyle='#131115';g.lineWidth=6;
+  const chest=new Path2D('M125 157 Q99 243 103 304 Q123 364 177 354 Q223 343 217 278 L236 176Z');
+  g.fill(chest);g.stroke(chest);
   await cut('kitten',3499,250,500,360,450,
     'M356 616 Q362 564 393 532 Q414 546 437 590 L453 592 Q503 555 538 557 Q545 589 531 643 L516 685 L500 711 Q472 770 435 788 Q400 800 385 776 Q378 759 401 729 L393 729 Q356 772 317 773 Q282 771 287 736 Q292 713 337 698 L330 676 L300 678 L300 671 L329 669 L333 652 L312 639 L314 634 L336 644Z');
   await cut('blade',3865,0,0,1900,1050,'M0 0 H1900 V1050 H1630 L1391 891 L1232 1050 L1159 1050 L1351 719 L1200 440 L1080 399 L900 277 L440 258 L0 290Z');

@@ -47,8 +47,8 @@ function target(name,s){
   const left=s<0;
   switch(name){
     // Each pair defines the approach and contact end of a small performance.
-    case 'pat':return left?null:[115,-275,396,1.12];
-    case 'stroke':return left?null:[140,-207,419,1.15];
+    case 'pat':return left?null:[118,-249,537,1.12];
+    case 'stroke':return left?null:[143,-183,551,1.15];
     case 'perch':return left?[-160,-67,354,1.51]:null;
     case 'offer':return left?[-120,-158,355,1.68]:null;
     case 'wipe':return left?null:[86,-107,365,1.87];
@@ -77,7 +77,7 @@ function handPose(name,s,t,shoulder,bend,base,result){
   const target={
     wave:[.12,-1,.21],vow:[-.70,-.62,.51],cat:left?[.58,-.48,.48]:[-.61,-.64,.39],bashful:[-.41,-.75,.29],
     hug:left?[.84,-.34,.54]:[-.84,-.33,.61],
-    pat:[.91,-.14,.53],stroke:[.93,.01,.51],
+    pat:[.91,-.22,.55],stroke:[.93,-.105,.52],
     perch:[-.57,-.76,.36],offer:[-.37,-.89,.32],
     wipe:[-.30,-.7,.42],dab:[-.54,-.85,.13],
     catch:[-.81*s,-.36,.67],cradle:[-.84*s,-.18,.48],
@@ -85,6 +85,11 @@ function handPose(name,s,t,shoulder,bend,base,result){
     grip:left?[.09,-.87,.32]:[-.73,-.46,.42],
     cuff:[.14,-.78,.38],blade:left?[.63,-.44,.61]:[-.51,-.64,.61]
   }[name];
+  if(name==='cat'){
+    const tuck=ease((t-.58)/.42);
+    if(left){target[0]+=.08*tuck;target[1]+=.98*tuck;target[2]-=1.18*tuck}
+    else{target[1]+=.72*ease(t/.38)*ease((.77-t)/.27);target[1]+=.24*tuck;target[2]-=1.17*tuck}
+  }
   let wrist=base;
   if(target&&t>0){
     const parent=product(shoulder,bend),world=product(parent,base);
@@ -96,7 +101,8 @@ function handPose(name,s,t,shoulder,bend,base,result){
     const flat=unit(mul([-goal[1],goal[0],0],outward?1:-1));
     const angle=Math.atan2(dot(goal,cross(across,flat)),dot(across,flat));
     const pet=name==='pat'||name==='stroke';
-    const twist=axis(goal,angle*(pet ? .835:holding ? .58:name==='dab' ? .38:.66));
+    // Keep the back of the hand in view through the entire stroke.
+    const twist=axis(goal,pet?angle+.49:angle*(holding ? .58:name==='dab' ? .38:.66));
     aimed=product(inv(parent),product(twist,aimed));
     const amount=ease((t-.08)/.91);
     const sign=dot(aimed,base)<0?-1:1;
@@ -108,7 +114,7 @@ function handPose(name,s,t,shoulder,bend,base,result){
   const fingers={
     perch:[.12,.45,.55,.63],offer:[.016,.53,.62,.69],
     wipe:[.39,.67,.72,.79],dab:[.18,.56,.67,.72],
-    pat:[.24,.26,.34,.45],stroke:[.22,.23,.29,.38],
+    pat:[.2,.23,.27,.34],stroke:[.125,.205,.255,.33],
     catch:[.082,.12,.17,.22],cradle:[.24,.28,.31,.37]
   };
   const bends=fingers[name]??(holding&&name==='pinch'?[.32,.52,.63,.71]:holding?(name==='grip'?[.42,.57,.65,.74]:[.23,.42,.54,.63]):name==='cat'?[.31,.37,.43,.54]:shy?[.48,.55,.59,.65]:
@@ -118,7 +124,7 @@ function handPose(name,s,t,shoulder,bend,base,result){
     const delay=(3-i)*.027;
     const f=ease((t-delay)/.84);
     const grip=(.73+i*.052)*(1-f)+bends[i]*f;
-    const spread=(i-1.5)*s*(.009+f*(open ? .089:['pat','stroke'].includes(name) ? .049:holding ? .046:.026));
+    const spread=(i-1.5)*s*(.009+f*(open ? .089:['pat','stroke'].includes(name) ? .022:holding ? .046:.026));
     result['Finger'+i]=product(fan(spread),curl(grip*.85+.012));
     result['Middle'+i]=curl(grip*1.34+.045);
     result['Tip'+i]=curl(grip*.76+.03);
@@ -140,8 +146,24 @@ function pose(name,s,t){
   const clear=['vow','wipe','dab','pat','stroke'].includes(name)?580*t*Math.exp(-t/.064):0;
   const wrist=[-s*87*(1-t)+t*x+s*(name==='blade'&&s<0?12:36)*k+clear,
     (651+3*s)*(1-t)+t*y+34*Math.sin(2*Math.PI*t),(222-29*s)*(1-t)+t*z+239*k];
+  if(name==='cat'){
+    // Turn the near bell up first. Reach into its opening with the other
+    // hand, then draw both wrists back together under the kitten's chest.
+    const scoop=ease(t/.42)*ease((1-t)/.52);
+    wrist[0]+=s<0?36*scoop:-62*scoop;
+    wrist[1]+=s<0?87*scoop:-66*scoop;
+    wrist[2]+=s<0?-78*scoop:64*scoop;
+    const cradle=ease((t-.54)/.46);
+    wrist[0]+=(s<0?92:16)*cradle;
+    wrist[1]+=(s<0?-149:4)*cradle;
+    wrist[2]+=(s<0?-90:66)*cradle;
+  }
   const radial=unit(wrist),len=Math.min(A+B-2,Math.hypot(...wrist));
-  const pole=[s*(.055+.15*k+.355*t),1,-.88+.77*t];
+  // Bring the elbow under the palm instead of folding the hand across
+  // the wrist. Roll the forearm forwards as it clears the shoulder.
+  const pet=['pat','stroke'].includes(name)?ease((t-.32)/.68):0;
+  const pole=[s*(.055+.15*k+.355*t-1.27*pet),1,-.88+.77*t+.47*pet];
+  if(name==='cat')pole[s<0?0:2]+=(s<0?.24:.43)*ease((t-.55)/.45);
   const down=unit(sub(pole,mul(radial,dot(radial,pole))));
   const along=(A*A-B*B+len*len)/(2*len);
   const elbow=add(mul(radial,along),mul(down,Math.sqrt(A*A-along*along)));
@@ -266,14 +288,17 @@ function arm(s){
     sleeve(F+20,130,fore,.20,7,7),sleeve(F+55,142,fore,.24,8,8)]);
   loft(3,72,[sleeve(F-7,142,fore,0,5,10),sleeve(F-21,106,fore,0,5,4)]);
   loft(3,72,[sleeve(F+55,142,fore,0,8,8),sleeve(F+43,120,fore,0,8,5),
-    sleeve(F+22,72,fore,0,6,1),sleeve(F+17,39,fore,0,4,1),sleeve(F+6,10,fore,0,1)]);
+    sleeve(F+22,72,fore,0,6,1),sleeve(F+17,39,fore,0,4,1),sleeve(F+6,10,fore,0,1),sleeve(F+4,.02,fore)]);
   function skin(y,x,z,rx,rz,b,b2=b,w=0,slope=0){
     return ()=>[x,F+y,z,rx,rz,b,b2,w,slope];
   }
   // The soft heel narrows at the wrist. The palm thins toward the web,
   // and the little finger starts farther back than the middle finger.
-  loft(2,36,[skin(-64,0,0,22,19,fore),skin(-6,0,0,21,16,fore,hand,.55),
-    skin(16,-s*2,0,24,16,hand),skin(40,-s*3,-2,30,15,hand),
+  loft(2,36,[skin(-144,0,0,31,25,fore),skin(-64,0,0,25,21,fore),
+    skin(-35,0,0,22,18,fore),skin(-22,0,0,22,18,fore,hand,.1),
+    skin(-11,0,0,23,19,fore,hand,.27),skin(0,0,0,24,20,fore,hand,.5),
+    skin(11,-s,0,25,19,fore,hand,.73),skin(23,-s*2,0,26,17,fore,hand,.9),
+    skin(40,-s*3,-2,30,15,hand),
     skin(63,0,-1,32.5,13,hand),skin(77,0,0,32,11,hand),
     skin(86,-s*3,0,27,9,hand),skin(92,-s*6,0,16,6,hand),skin(94,-s*7,0,4,3,hand)]);
   for(let i=0;i<5;i++){

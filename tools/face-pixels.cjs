@@ -76,7 +76,7 @@ module.exports=async function facialPixels(){
     player.sample(0);select('ParamOutfit',outfit);select('ParamEyeMode',mode);
     const ref=readFace(mode);
     for(const action of Object.keys(reactions)){
-      player.sample(1.8,action,2.24);
+      player.sample(1.8,action,action==='Happy'?3.8:2.24);
       const {red,brow,arc,leak,lips,cheek}=readFace(mode);
       const covered=action==='Sulky'||action==='Dream';
       if((lips>250)!==covered)throw Error('Lip coverage '+[action,outfit,mode,lips]);

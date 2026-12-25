@@ -40,7 +40,9 @@ export function loadArms(g){
     const lift=tracksAt.reduce((v,p)=>v+(p.gesture&&p.gesture!=='vow'&&p.gesture!=='wave'?p.mix*p.u:0),0);
     const lowering=tracksAt.reduce((v,p)=>v+(!p.gesture||p.gesture==='cuff'?p.mix:0),0);
     const pole=tracksAt.reduce((v,p)=>v+(p.gesture==='blade'?p.mix*p.u:0),0);
-    const arcOut=side===0?-.216*chest*lift:(.34*chest+.23*pole)*lowering**3;
+    const pet=tracksAt.reduce((v,p)=>v+(['pat','stroke'].includes(p.gesture)?p.mix*p.u:0),0);
+    const cat=tracksAt.reduce((v,p)=>v+(p.gesture==='cat'?p.mix*p.u:0),0);
+    const arcOut=side===0?-.216*chest*lift:(.34*chest+.23*pole+.24*pet+.18*cat)*lowering**3;
     const turn=side===0?[0,Math.sin(arcOut),0,Math.cos(arcOut)]:[0,0,Math.sin(arcOut),Math.cos(arcOut)];
     const swing=Math.sin(2.31*time+side*.47)+.37*Math.sin(3.76*time-.6);
     for(const {node,rotation,translation,index:i} of bones){
@@ -171,7 +173,7 @@ export function armPainter(gl,rig){
   uniform vec4 base;
   uniform vec2 factor;
   uniform vec2 pivot;
-  uniform float stroke,pet;
+  uniform float stroke,pet,cradle;
   varying vec3 N;
   varying vec2 uv;
   varying float depth;
@@ -246,9 +248,30 @@ export function armPainter(gl,rig){
     }
     // The palm bends across the open bell during a pat. Let the trim
     // slide back along the arm so it cannot cut across the knuckles.
+    // Taper the finger pads only during petting. Preserve the palm, nail
+    // tips and the exact fingertip anchor used by the contact solver.
+    if(material==2.&&tex.y>1.5&&pet>0.){
+      float trim=pet*smoothstep(1.82,2.12,tex.y)*(1.-smoothstep(2.82,2.97,tex.y));
+      xy-=N.xy*trim;v.z-=N.z*trim;
+    }
     if(material!=2.&&pet>0.){
-      float retreat=pet*smoothstep(-.72,.09,tex.y)*mix(16.,58.,reaper);
+      float retreat=pet*smoothstep(-.72,.09,tex.y)*mix(70.,86.,reaper);
       xy-=axis.xy*retreat;v.z-=axis.z*retreat;
+    }
+    if(material!=2.&&cradle>0.){
+      // Wrap the near bell across the supporting hand. Turn the flounce
+      // side-on over the belly, leaving the kitten's paws in front.
+      vec3 radial=mat3(M)*vec3(point.x*1000.-pivot.x,0.,point.z*1000.);
+      vec2 along=normalize(axis.xy+vec2(.0001));
+      vec2 side=vec2(-along.y,along.x);
+      vec2 span=rot*vec2(radial.x,-radial.y);
+      float wrap=cradle*smoothstep(-.86,.05,tex.y);
+      if(pivot.x>600.){
+        xy+=wrap*(vec2(-39.,-47.)-.78*along*dot(span,along)+.19*side*dot(span,side));
+        v.z+=wrap*44.;
+      }else{
+        xy+=wrap*(vec2(21.,-28.)-.33*span);
+      }
     }
     xy=base.xy+xy*(5600./(5600.-v.z))+N.xy*stroke;
     v.z-=reaper*drape*228.;
@@ -335,19 +358,21 @@ export function armPainter(gl,rig){
     });
     return {material,buffers,idx:upload(gl.ELEMENT_ARRAY_BUFFER,data(indices)),count:data(indices).length};
   }));
-  return (scene,scale,origin,source,hands)=>{
+  return (scene,scale,origin,source,hands,only)=>{
     gl.useProgram(program);
     gl.uniform1f(u('reaper'),+scene.reaper);
     gl.uniform2f(u('factor'),2*scale/gl.drawingBufferWidth,-2*scale/gl.drawingBufferHeight);
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);
     for(const slot of slots)gl.enableVertexAttribArray(slot);
     for(const [index,r] of scene.arms.entries()){
+      if(only!==undefined&&only!==index)continue;
       gl.uniform3fv(u('foldLag'),r.cloth.fold);
       gl.uniform3fv(u('rimLag'),r.cloth.rim);
       gl.uniform3fv(u('laceLag'),r.cloth.lace);
       gl.uniform3fv(u('axis'),r.cloth.axis);
       const pet=index?scene.layers.reduce((v,c)=>v+(c.name==='Pat'?c.mix*c.amount**3:0),0):0;
       gl.uniform1f(u('pet'),pet);
+      gl.uniform1f(u('cradle'),scene.kitten?.nest||0);
       gl.uniform1f(u('drag'),r.drag);
       gl.uniform1f(u('drape'),r.drape);
       gl.uniform4f(u('base'),r.origin[0]-origin[0],r.origin[1]-origin[1],...r.rotation);

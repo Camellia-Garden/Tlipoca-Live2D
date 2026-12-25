@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {createServer}=require('../production/preview/serve.cjs');
 const {build,output}=require('../production/preview/build-offline.cjs');
-const dest=path.resolve(__dirname,'../reports/runtime-v13');
+const dest=path.resolve(__dirname,'../reports/runtime-v14');
 async function ready(page){
   await page.waitForFunction(()=>window.tlipoca?.player.state.time>.08,null,{timeout:12000});
   const startup=await page.evaluate(()=>{
@@ -121,7 +121,7 @@ async function check(){
       const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl');
       const result={combinations:0,actions:[],maxLayers:0};
       for(const name of Object.keys(reactions)){
-        player.sample(1.2,name,2.3);
+        player.sample(1.2,name,Math.max(2.3,reactions[name].onset));
         const current=JSON.stringify(player.state),params=snapshot().params;
         if(tlipoca.layers.length!==1||tlipoca.layers[0].name!==name||tlipoca.layers[0].amount<.99)
           throw Error('Missing cue '+name);

@@ -42,7 +42,7 @@ function shelter(p,body){
     const outside=hide*spiritEase(p.blade/.56);
     const [x,y]=body.point(970,893);
     const shake=(.73+.27*Math.sin(5*t))*(11*Math.sin(43*t)+5*Math.sin(57*t));
-    p.x+=(1338-p.x)*outside+(x-1338+shake)*h;
+    p.x+=(1214-p.x)*outside+(x-1214+shake)*h;
     p.y+=(925-p.y)*outside+(y-925+5*Math.sin(35*t))*h+72*Math.sin(Math.PI*h);
     p.rotation+=h*(.22+.056*Math.sin(43*t))-.42*Math.sin(Math.PI*h);
     p.tail[0]+=h*(64+15*Math.sin(31*t));
@@ -59,9 +59,9 @@ function trajectory(layer,scene,body,head,home,reactions){
   const mood=gesture==='pat'?spiritEase((a-.68)/.32)*spiritEase((elapsed-1.9)/.48):spiritEase((a-.04)/.82);
   const settle=name==='Fluster'?spiritEase((elapsed-3.1)/1.45):0;
   const ramp=(start,span)=>spiritEase((elapsed-start)/span);
-  const recoil=ramp(.85,.34),scared=ghost==='fright'?recoil*spiritEase(a/.63):0;
-  const hide=ghost==='fright'?ramp(1.49,.52)*spiritEase((a-.12)/.53):0;
-  const delight=ramp(1.72,.82)*(1-ramp(4.6,.82))+ramp(6.34,.82);
+  const recoil=ramp(2.03,.34),scared=ghost==='fright'?recoil*spiritEase(a/.63):0;
+  const hide=ghost==='fright'?ramp(2.67,.52)*spiritEase((a-.12)/.53):0;
+  const delight=ramp(2.91,.82)*(1-ramp(5.11,.82))+ramp(6.52,.82);
   const nod=ramp(1.22,.64)*(1-ramp(2.13,.7))+.72*ramp(4.18,.53)*(1-ramp(4.94,.71));
   const weight=k=>{
     if(ghost==='adoring')return mood*(k==='shine'?1-delight:k==='content'?delight:0);
@@ -71,7 +71,7 @@ function trajectory(layer,scene,body,head,home,reactions){
   };
   const pat=gesture==='pat',caught=gesture==='catch';
   const hug=gesture==='hug',grip=gesture==='grip'||gesture==='pinch',cuff=gesture==='cuff',nap=ghost==='dozy';
-  const f=a,travel=sin(Math.PI*f);
+  const f=a,travel=ghost==='fright'?0:sin(Math.PI*f);
   const wave=sin(3.4*t);
   const proud=weight('proud'),tear=weight('teary');
   const [left,right]=arms;
@@ -90,8 +90,8 @@ function trajectory(layer,scene,body,head,home,reactions){
       size=1.43;tilt+=.12*puff;
     }
   }else if(pat){
-    const touch=spiritEase((a-.82)/.18)*spiritEase((beat-.2)/.7);
-    const [px,py]=body.point(right.fx-13,right.fy+108);
+    const touch=spiritEase((a-.82)/.18)*spiritEase((beat-.2)/.7)*spiritEase(((layer.mix??1)-.74)/.26);
+    const [px,py]=body.point(right.fx-20,right.fy+101);
     end=[mix(1182,px,touch),mix(790+8*wave+74*spiritEase((1-a)/.19),py,touch)];
     tilt=-.11+.11*beat;size=1.01;
   }else if(caught){
@@ -109,8 +109,8 @@ function trajectory(layer,scene,body,head,home,reactions){
     end=head.point(679,86);size=.82;tilt=.06*wave;
   }else if(ghost==='fright'){
     const jump=Math.sin(Math.PI*recoil);
-    end=[gx+120*recoil+73*jump,gy+138*recoil-92*jump];
-    tilt=.26*jump-.13*recoil;size=1+.17*jump-.08*hide;
+    end=[gx-14*recoil-18*jump,gy+138*recoil-74*jump];
+    tilt=.26*jump-.13*recoil;size=1+.105*jump-.08*hide;
   }else if(ghost==='adoring'){
     // Watch the cat being raised, then bob in for a closer look.
     end=[gx-27-72*delight+18*wave,gy-102+56*delight+31*sin(2.82*t)];

@@ -54,9 +54,9 @@ module.exports=async function ghostCoverage(){
   // Omitting only the spirit quad preserves the pole, hands and shiver marks.
   function visibleFraction(t){
     player.sample(t,'Reap',t);
-    const {spirit:p,wide}=tlipoca.scene;
+    const {spirit:p}=tlipoca.scene;
     const {width:w,height:h}=c;
-    const s=Math.min(w/(info.CanvasWidth+50+wide*1100),h/(info.CanvasHeight+72+wide*362));
+    const s=Math.min(w/(info.CanvasWidth+50),h/(info.CanvasHeight+72));
     const pixels=()=>{
       const data=new Uint8Array(4*w*h);
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);
@@ -84,17 +84,51 @@ module.exports=async function ghostCoverage(){
     for(let k=3;k<alpha.length;k+=4)area+=alpha[k]/255;
     return changed/(area*p.sx*p.sy*(s*.8)**2);
   }
+  // Read the actual camera uniforms and the two opaque kitten passes.
+  // Changing the size of the weapon must not change the portrait scale.
+  const uniform=id=>gl.getUniform(base,gl.getUniformLocation(base,id));
+  result.lockedFrames=0;result.catFrames=0;
+  function checkStaging(){
+    player.sample(0);
+    const view=()=>[...uniform('scale'),...uniform('center')].join(',');
+    const reference=view();
+    for(const t of [.18,.7,1.28,1.82,1.99,2.45,3.67,5.12,8.7,9.75,10.21]){
+      player.sample(t,'Reap',t);
+      if(view()!==reference)throw Error('Camera moved during Reap at '+t);
+      result.lockedFrames++;
+    }
+    const arrays=gl.drawArrays;
+    let count;
+    gl.drawArrays=function(...args){
+      if(gl.getParameter(gl.CURRENT_PROGRAM)===base&&uniform('part')===-6){
+        if(uniform('opacity')!==1)throw Error('Transparent kitten');
+        count++;
+      }
+      arrays.apply(gl,args);
+    };
+    try{
+      for(const t of [.1,1.55,1.88,2.03,2.25,2.6,3.82,8.7,9.62,10.03,11.46]){
+        count=0;
+        player.sample(t,'Happy',t);
+        const cat=tlipoca.scene.kitten;
+        if(count!==(cat?2:0)||t===3.82&&cat?.nest!==1||t===1.88&&!(cat?.rise>0&&cat.rise<.5))
+          throw Error('Bad kitten lift '+[t,count,cat?.rise]);
+        result.catFrames++;
+      }
+    }finally{gl.drawArrays=arrays}
+  }
   result.visible=[];
   const refs=(await (await fetch('Tlipoca.model3.json')).json()).FileReferences.Motions;
   const lengths={};
   for(const id of Object.keys(tlipoca.reactions))lengths[id]=(await (await fetch(refs[id][0].File)).json()).Meta.Duration;
   for(const o of [0,1]){
     select(o);
-    const fractions=[1.3,2.5,4.2,7.9,10.18].map(visibleFraction);
+    checkStaging();
+    const fractions=[2.42,3.63,4.2,7.9,10.18].map(visibleFraction);
     result.visible.push(fractions);
     if(fractions[0]<.8||fractions[4]<.8||fractions.slice(1,4).some(v=>v<.025||v>.61))
       throw Error('Scythe shelter '+JSON.stringify(result.visible));
-    for(const [id,t,k] of [['Happy',1.55,'shine'],['Happy',2.72,'content'],['Vow',2,'pledge'],['Vow',2,'content']]){
+    for(const [id,t,k] of [['Happy',2.41,'shine'],['Happy',3.84,'content'],['Vow',2,'pledge'],['Vow',2,'content']]){
       player.sample(t,id,t);
       if(tlipoca.scene.spirit.weight(k)<.82)throw Error('Missing companion cue '+[o,id,t,k]);
     }

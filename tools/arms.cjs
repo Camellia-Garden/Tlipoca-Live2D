@@ -101,19 +101,23 @@ function inspect(){
       let previous;
       for(let i=0;i<=Math.round(length*60);i++){
         frames++;
-        const time=i/60,amount=gestureAmount(time,length,{onset,release});
+        const time=i/60,amount=gestureAmount(time,length,{onset,release,gesture});
         const scene=cast.prepare({time,action,elapsed:time,length,layers:[{name:action,amount,returning:time>length-release}]});
-        cast.lining();cast.underlay();cast.behind();cast.render();cast.paws();
+        cast.lining();cast.underlay();cast.behind();cast.render();if(scene.kitten){cast.haunches();cast.paws()}
         const {arms,spirit:p}=scene,[l,r]=arms;
         const label=[action,outfit,i].join(' ');
         if(action==='Reap'){
-          if(time>1.16&&time<1.45)assert(!p.behind&&p.weight('surprised')>.95,label+' missing shock');
-          if(time>2.1&&time<8.7)assert(p.behind&&p.weight('fright')>.99&&p.x<1010,label+' left cover');
+          if(time<=2)assert(!p.behind&&!p.weight('surprised')&&!p.weight('fright'),label+' premature shock');
+          if(time>2.38&&time<2.62)assert(!p.behind&&p.weight('surprised')>.95,label+' missing shock');
+          if(time>3.22&&time<8.7)assert(p.behind&&p.weight('fright')>.99&&p.x<1010,label+' left cover');
           if(time>10)assert(!p.behind,label+' stuck behind');
         }
         if(action==='Pat'&&[144,245,340].includes(i)){
           // Separation across the metacarpals in the projected hand.
           const joints=r.positions;
+          const fore=[r.wx-r.x,r.wy-r.y],palm=[r.fx-r.wx,r.fy-r.wy];
+          const cosine=(fore[0]*palm[0]+fore[1]*palm[1])/(Math.hypot(...fore)*Math.hypot(...palm));
+          assert(cosine>.24,label+' folded wrist '+cosine);
           assert(Math.abs(joints[10][1]-joints[19][1])>.035,label+' edge-on palm');
         }
         if(amount===1){
@@ -121,7 +125,7 @@ function inspect(){
           assert.equal(p.y-118*p.sy<574&&p.y+110*p.sy>574&&Math.abs(p.x-665)<95,covered,label+' mouth coverage');
           if(covered)assert(p.y-118*p.sy>515,label+' eye clearance');
           assert.equal(scene.emotion[1],Number(action==='Shy'),label+' flush');
-          if(action==='Happy')assert(scene.kitten&&scene.kitten[2]>380&&scene.kitten[3]===1,label+' kitten');
+          if(action==='Happy')assert(scene.kitten&&scene.kitten.rise===1&&scene.kitten.nest===1,label+' kitten');
         }
         assert(r.wx-l.wx>115,label+' crossed wrists');
         if(amount>.9&&gesture==='catch')assert(r.wx-l.wx>225,label+' crossed cuffs');

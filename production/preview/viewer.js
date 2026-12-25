@@ -19,6 +19,7 @@ precision highp float;
 varying vec2 st,art;
 uniform sampler2D atlas;
 uniform float opacity,part,contactLine;
+uniform vec4 sleeveLip;
 uniform vec2 gaze;
 uniform vec4 expression; // lash drop, inner slope, shadow, smiling arc
 uniform vec4 emotion; // sulky, shy, bright, teary
@@ -168,6 +169,8 @@ void main(){
     return;
   }
   if(part== -6.){
+    vec2 offset=(art-sleeveLip.xy)*sleeveLip.z;
+    if(-offset.y+.00163*offset.x*offset.x+3.*sin(.073*offset.x)>sleeveLip.w)discard;
     vec4 prop=texture2D(atlas,st);
     if(prop.a<.025)discard;
     gl_FragColor=vec4(prop.rgb*prop.a,prop.a)*opacity;
@@ -374,13 +377,12 @@ async function start(){
       quad[k*4+1]=(ci.CanvasOriginY-y-Y)/units;
       quad[k*4+2]=(tx+i*tw)/4096;quad[k*4+3]=1-(ty+V*th)/4096;
     }
-    if(rect===regions.kittenBody){
-      gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.ALWAYS);gl.uniform1f(part,-6);
-    }
+    if(drawingCat)gl.uniform1f(part,-6);
     gl.uniform1f(opacity,a);gl.bufferSubData(gl.ARRAY_BUFFER,0,quad);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,count);
     gl.disable(gl.DEPTH_TEST);gl.uniform1f(part,0);
   }
+  let drawingCat=false;
   const cast=createCast(model,regions,reactions,quadDraw,rig);
   let activeScene,zoom=0,cue={layers:[],time:0};
   function draw(dt=0,nextCue){
@@ -400,9 +402,9 @@ async function start(){
     if(!w||!h)return;
     if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h}
     gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    const s=zoom?Math.min(w/850,h/860):Math.min(w/(ci.CanvasWidth+50+scene.wide*1100),h/(ci.CanvasHeight+72+scene.wide*362));
+    const s=zoom?Math.min(w/850,h/860):Math.min(w/(ci.CanvasWidth+50),h/(ci.CanvasHeight+72));
     gl.uniform2f(scale,2*s*units/w,2*s*units/h);
-    gl.uniform2f(center,zoom?(666-ci.CanvasOriginX)/units:scene.wide*29/units,zoom?(ci.CanvasOriginY-403)/units:(h/s-ci.CanvasHeight+36)/(2*units));
+    gl.uniform2f(center,zoom?(666-ci.CanvasOriginX)/units:0,zoom?(ci.CanvasOriginY-403)/units:(h/s-ci.CanvasHeight+36)/(2*units));
     gl.uniform4fv(expression,scene.expression);
     gl.uniform4fv(emotion,scene.emotion);
     gl.uniform2f(gaze,p.values[gazeX],p.values[gazeY]);
@@ -449,12 +451,19 @@ async function start(){
       gl.depthFunc(gl.ALWAYS);
       frontCloth(d.ids.indexOf(scene.reaper?'Reaper_Cape':'Maid_Dress'),scene.reaper?-2:-1);
       gl.colorMask(true,true,true,true);
-      const cx=zoom?666:ci.CanvasOriginX+scene.wide*29;
+      const cx=zoom?666:ci.CanvasOriginX;
       const cy=zoom?403:ci.CanvasOriginY-(h/s-ci.CanvasHeight+36)/2;
       const origin=[cx-w/(2*s),cy-h/(2*s)];
       // Keep the companion outside the costume. Only the fingertips at
       // contact may overlap its lower contour. Preserve cuff depth elsewhere.
-      paintArms(scene,s,origin,program,false);
+      // Sandwich the lower body between the supporting and wrapping sleeves.
+      if(scene.kitten){
+        paintArms(scene,s,origin,program,false,0);
+        paintArms(scene,s,origin,program,true,0);
+        for(const loc of [pos,uv,rest])gl.enableVertexAttribArray(loc);
+        drawKitten(cast.haunches,false);
+      }
+      paintArms(scene,s,origin,program,false,scene.kitten?1:undefined);
       for(const loc of [pos,uv,rest])gl.enableVertexAttribArray(loc);
       if(!behind)attachments(()=>{
         spirit();
@@ -464,9 +473,16 @@ async function start(){
         spirit();
         gl.depthRange(0,1);gl.colorMask(true,true,true,true);
       });
-      paintArms(scene,s,origin,program,true);
+      paintArms(scene,s,origin,program,true,scene.kitten?1:undefined);
       for(const loc of [pos,uv,rest])gl.enableVertexAttribArray(loc);
-      if(scene.kitten)attachments(cast.paws);
+      if(scene.kitten)drawKitten(cast.paws,true);
+    }
+    function drawKitten(paint,front){
+      // The forepaws drape over the near edge as soon as the chin clears it.
+      const {lip:[x,y],rise}=scene.kitten;
+      const depth=front?198*rise**6+49*rise:197*rise**7;
+      gl.uniform4f(u('sleeveLip'),(x-ci.CanvasOriginX)/units,(ci.CanvasOriginY-y)/units,units,depth);
+      drawingCat=true;attachments(paint);drawingCat=false;
     }
     function frontCloth(i,kind){
       const b=meshes[i];

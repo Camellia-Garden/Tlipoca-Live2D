@@ -83,7 +83,7 @@ export function createCast(model,regions,reactions,emit,rig){
   }
   const vertices=i=>registered[i]?.buffer??d.vertexPositions[i];
   const mix=(x,y,t)=>x+(y-x)*t;
-  const scene={layers:[],time:0,dx:0,dy:0,wide:0,arms:[]};
+  const scene={layers:[],time:0,dx:0,dy:0,arms:[]};
   // Neutral garment coordinates. Both portraits are registered to the same anatomy.
   const bones=[-1,1].map(dir=>{
     const x=664+dir*166,y=951;
@@ -192,8 +192,7 @@ export function createCast(model,regions,reactions,emit,rig){
     const arms=drives.map(driver=>solve(driver,body));
     const [dx,dy,blink]=companion;
     const cues=samples.filter(v=>v.name&&v.amount>0);
-    const wide=cues.reduce((f,v)=>f+(reactions[v.name].gesture==='blade'?v.mix*smooth(v.amount/.70):0),0);
-    Object.assign(scene,{layers:cues,time,dx,dy,wide,arms,reaper,blink});
+    Object.assign(scene,{layers:cues,time,dx,dy,arms,reaper,blink});
     // Accumulate expression controls on the same continuous weights as the arms.
     scene.expression=[0,0,0,0];
     scene.emotion=[0,0,0,0];
@@ -224,24 +223,29 @@ export function createCast(model,regions,reactions,emit,rig){
     if(!scene.arms.length||scene.reaper)return;
     waist()('apron',666,997,611,1,0,.5,0,810);
   }
-  function props(body,gesture,a,weight){
-    const {arms,time:t}=scene,bob=Math.sin(t*3.4);
-    const prop=smooth((a-.38)/.34)*smooth((weight-.35)/.55);
-    if(gesture==='cat'){
-      // Lift from between the palms and transfer the anchor to the cheek.
-      const [x,y]=body.local(...head().point(451,737));
-      const carryX=(arms[0].wx+arms[1].wx)/2-12,carryY=arms[1].wy-165;
-      const nest=smooth((a-.68)/.32)*smooth((weight-.64)/.36);
-      const centre=[carryX+(x-carryX)*nest,carryY+(y-carryY)*nest];
-      const angle=-.045+.034*Math.sin(t*2.35)*nest;
-      const width=409;
-      body('kittenBody',...centre,width,prop,angle);
-      // The front paws hang over the hands. Rock around the neck, with a
-      // small delay relative to the supporting arm, never around the screen.
-      scene.kitten=[...centre,width,prop,angle+.031*nest*Math.sin(t*2.35-.86)];
-    }
-    if(gesture==='blade')scythe(body,a,false,weight);
-
+  function kitten(body){
+    // Use one lift track even when the same button is pressed mid-action.
+    // The moving sleeve opening occludes the cat. Never fade it into view.
+    const amount=scene.layers.reduce((v,p)=>v+(p.name==='Happy'?p.mix*p.amount:0),0);
+    if(amount<=.34)return;
+    const [l,r]=scene.arms,t=scene.time;
+    const rise=smooth((amount-.34)/.52),nest=smooth((amount-.69)/.31);
+    const [x,y]=body.local(...head().point(451,737));
+    const lip=body.point(l.wx+29,l.wy+18);
+    const liftX=l.wx+33+rise*((r.wx-l.wx)*.43-33);
+    const liftY=l.wy+232-321*rise;
+    const cx=liftX+(x-liftX)*nest,cy=liftY+(y-liftY)*nest;
+    const angle=-.045+.034*Math.sin(t*2.35)*nest-.16*Math.sin(Math.PI*rise);
+    const scale=.95+.17*rise;
+    const draw=(name,dx,dy,width,turn=0,ax=.5,ay=.5)=>{
+      const c=Math.cos(angle),s=Math.sin(angle);
+      body(name,cx+(c*dx-s*dy)*scale,cy+(s*dx+c*dy)*scale,width*scale,1,angle+turn,ax,ay);
+    };
+    scene.kitten={rise,nest,lip,draw,angle,cx,cy};
+  }
+  function haunches(){
+    const {draw,nest}=scene.kitten;
+    draw('kittenBody',0,0,360,.04*(1-nest)*Math.sin(scene.time*3.1));
   }
   function scythe(body,a,behind,weight){
     const [l,r]=scene.arms;
@@ -255,8 +259,8 @@ export function createCast(model,regions,reactions,emit,rig){
       return;
     }
     const angle=shaft-.717,c=Math.cos(angle),s=Math.sin(angle);
-    const bx=(950-1095)*1.05,by=(525-1168)*1.05;
-    body('blade',high[0]+bx*c-by*s,high[1]+bx*s+by*c,1900*1.05,alpha,angle);
+    const bx=(950-1095)*.94,by=(525-1168)*.94;
+    body('blade',high[0]+bx*c-by*s,high[1]+bx*s+by*c,1900*.94,alpha,angle);
   }
   function behind(){
     for(const cue of scene.layers)if(reactions[cue.name].gesture==='blade')scythe(shoulder(),cue.amount,true,cue.mix);
@@ -265,6 +269,7 @@ export function createCast(model,regions,reactions,emit,rig){
     const face=head(),body=shoulder(),{x:gx,y:gy}=scene.spirit;
     const t=scene.time,sin=Math.sin;
 
+    kitten(body);
     // Composite weighted mouth drawings without duplicating the neutral lip.
     let remaining=1;
     const lips=[];
@@ -285,7 +290,7 @@ export function createCast(model,regions,reactions,emit,rig){
       if(name==='Dismay'){
         face('shade',669,406,360,.9*a);face('stress',846,305,80,a);
       }
-      props(body,gesture,phase,weight);
+      if(gesture==='blade')scythe(body,phase,false,weight);
       if(name==='Butterfly'){
         // Two landings. Only the feet follow the index finger, so opening
         // the wings cannot make the butterfly slide off the fingertip.
@@ -311,20 +316,20 @@ export function createCast(model,regions,reactions,emit,rig){
       }
       const floating=frame(()=>[gx,gy],()=>[gx+1,gy],0,0)();
       if(name==='Reap'){
-        const shock=smooth((elapsed-.85)/.15)*(1-smooth((elapsed-1.47)/.28))*weight*smooth(phase/.64);
+        const shock=smooth((elapsed-2.03)/.15)*(1-smooth((elapsed-2.65)/.28))*weight*smooth(phase/.64);
         if(shock){
-          const pop=1+.26*sin(13*(elapsed-.92))*(1-smooth((elapsed-1)/.43));
-          floating('shock',115,-182,132*pop,shock,.23);
-          for(const wait of [.92,1.14]){
+          const pop=1+.26*sin(13*(elapsed-2.1))*(1-smooth((elapsed-2.18)/.43));
+          floating('shock',-18,-219,105*pop,shock,.23);
+          for(const wait of [2.10,2.32]){
             const v=smooth((elapsed-wait)/.54);
-            floating('echo',115,-179,177+153*v,shock*sin(v*Math.PI),.23);
+            floating('echo',-18,-216,147+99*v,shock*sin(v*Math.PI),.23);
           }
         }
         const tremble=scene.spirit.weight('fright');
         if(tremble)floating('shiverLines',164+6*sin(38*t),-27,96,tremble*(.71+.27*sin(8*t)),-.17);
       }
       if(name==='Happy'){
-        for(const start of [1.89,2.39,6.54,7.12]){
+        for(const start of [3.22,3.8,6.63,7.14]){
           const v=smooth((elapsed-start)/1.63);
           floating('heart',-69-46*v,-117-136*v,38+36*v,arrive*sin(Math.PI*v),-.3+.23*v);
         }
@@ -360,7 +365,9 @@ export function createCast(model,regions,reactions,emit,rig){
     }
   }
   function paws(){
-    if(scene.kitten)shoulder()('kitten',...scene.kitten);
+    const {draw,nest}=scene.kitten,t=scene.time;
+    const bob=.031*nest*Math.sin(t*2.35-.86);
+    draw('kitten',0,0,360,bob);
   }
-  return {prepare,render,lining,underlay,vertices,behind,paws};
+  return {prepare,render,lining,underlay,vertices,behind,haunches,paws};
 }
