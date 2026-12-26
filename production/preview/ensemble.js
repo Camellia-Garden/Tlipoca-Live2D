@@ -122,6 +122,7 @@ export function createCast(model,regions,reactions,emit,rig){
   function contactBeat(name,t){
     const beat=(at,down,hold,up)=>smooth((t-at)/down)*smooth((at+down+hold+up-t)/up);
     switch(name){
+      case 'Reap':return beat(2.38,1.29,.45,1.62)-.58*beat(5.75,1.17,.2,1.38);
       case 'Pat':return beat(1.76,.57,.19,.62)+beat(3.27,.63,.4,.57)+beat(5.08,.49,.24,.65);
       case 'Grab':return beat(1.78,1.07,.67,1.29)+.42*beat(5.03,.6,.19,.75);
       case 'Butterfly':return beat(1.47,.91,1.92,.87)+.84*beat(5.36,.79,.85,.83);
@@ -135,9 +136,10 @@ export function createCast(model,regions,reactions,emit,rig){
     const parts=samples.flatMap(({name,amount,mix,trail=mix,returning,beat})=>{
       const gesture=reactions[name]?.gesture;
       const lead=['hug','grip','pinch','cat'].includes(gesture)?-dir:dir;
-      const split=gesture==='blade' ? .029:gesture==='hug' ? .072:.054;
+      const split=gesture==='cat'?0:gesture==='blade' ? .029:gesture==='hug' ? .072:.054;
       const u=gesture?amount+split*lead*Math.sin(Math.PI*amount)*(1-1.65*(returning||0)):0;
       const part={gesture:reactions[name]?.arm||gesture,u,mix,trail,returning};
+      if(gesture==='blade')part.balance=u**3*(beat+.17*Math.sin(1.82*t-.4));
       const detail=reactions[name]?.detail;
       if(!detail||!beat)return [part];
       return [{...part,mix:mix*(1-beat),trail:trail*(1-beat)},
@@ -196,7 +198,12 @@ export function createCast(model,regions,reactions,emit,rig){
     // Accumulate expression controls on the same continuous weights as the arms.
     scene.expression=[0,0,0,0];
     scene.emotion=[0,0,0,0];
+    scene.weapon=weaponPose(cues,arms);
     scene.kitten=null;
+    const pickup=cues.reduce((v,p)=>v+(p.name==='Happy'?p.mix*p.amount:0),0);
+    scene.pickup=pickup;
+    scene.scoop=smooth((pickup-.1)/.15)*smooth((.8-pickup)/.14);
+    scene.opening=body.point(arms[0].wx+15,arms[0].wy+30);
     for(const {name,amount,mix} of cues){
       const {drop,slope,shadow,mouth}=reactions[name];
       const strength=mix*smooth(amount/.86);
@@ -226,17 +233,22 @@ export function createCast(model,regions,reactions,emit,rig){
   function kitten(body){
     // Use one lift track even when the same button is pressed mid-action.
     // The moving sleeve opening occludes the cat. Never fade it into view.
-    const amount=scene.layers.reduce((v,p)=>v+(p.name==='Happy'?p.mix*p.amount:0),0);
-    if(amount<=.34)return;
-    const [l,r]=scene.arms,t=scene.time;
-    const rise=smooth((amount-.34)/.52),nest=smooth((amount-.69)/.31);
+    const amount=scene.pickup;
+    if(amount<=.29)return;
+    const [sleeve,hand]=scene.arms,t=scene.time;
+    const rise=Math.max(0,Math.min(1,(amount-.347)/.407));
+    const nest=smooth((amount-.74)/.26);
     const [x,y]=body.local(...head().point(451,737));
-    const lip=body.point(l.wx+29,l.wy+18);
-    const liftX=l.wx+33+rise*((r.wx-l.wx)*.43-33);
-    const liftY=l.wy+232-321*rise;
+    const lip=scene.opening;
+    const free=smooth((rise-.42)/.58);
+    const liftX=sleeve.wx+22+Math.min(70,hand.gx-sleeve.wx-77)*free;
+    // The receiving hand can still be high on a direct change from a
+    // hug. Ease the ears up to cheek height without crossing the eyes.
+    const reachY=sleeve.wy+252-415*rise;
+    const liftY=(reachY+y+Math.hypot(reachY-y,43))*.5;
     const cx=liftX+(x-liftX)*nest,cy=liftY+(y-liftY)*nest;
-    const angle=-.045+.034*Math.sin(t*2.35)*nest-.16*Math.sin(Math.PI*rise);
-    const scale=.95+.17*rise;
+    const angle=-.045+.034*Math.sin(t*2.35)*nest-.18*Math.sin(Math.PI*rise);
+    const scale=1+.12*smooth(rise);
     const draw=(name,dx,dy,width,turn=0,ax=.5,ay=.5)=>{
       const c=Math.cos(angle),s=Math.sin(angle);
       body(name,cx+(c*dx-s*dy)*scale,cy+(s*dx+c*dy)*scale,width*scale,1,angle+turn,ax,ay);
@@ -247,29 +259,42 @@ export function createCast(model,regions,reactions,emit,rig){
     const {draw,nest}=scene.kitten;
     draw('kittenBody',0,0,360,.04*(1-nest)*Math.sin(scene.time*3.1));
   }
-  function scythe(body,a,behind,weight){
-    const [l,r]=scene.arms;
-    // Measure both observed grips. Use their slope for the pole and blade.
-    const high=[r.gx,r.gy],low=[l.gx,l.gy];
-    const shaft=Math.atan2(high[0]-low[0],low[1]-high[1]);
-    const alpha=smooth((a-.56)/.29)*smooth((weight-.35)/.55);
+  // One rigid prop for both passes, even during a replay or interruption.
+  // Start outside the frame, roll the blade over the shoulder and catch
+  // it with the high hand. After contact, both hands set the shaft angle.
+  function weaponPose(cues,[low,high]){
+    const a=cues.reduce((v,p)=>v+(p.name==='Reap'?p.amount*p.mix:0),0);
+    if(!a)return null;
+    const travel=1-smooth(Math.sqrt(a/.48));
+    const caught=smooth((a-.34)/.31);
+    // The offstage endpoint stays fixed when the preceding gesture has
+    // a raised hand. Otherwise a tip can already be on screen at frame 1.
+    const x=high.gx+(2710-high.gx)*travel;
+    const y=high.gy+(2110-high.gy)*travel-224*Math.sin(Math.PI*travel);
+    const grip=Math.atan2(high.gx-low.gx,low.gy-high.gy);
+    const shaft=grip*caught+(1-caught)*(1.08+.19*Math.sin(Math.PI*travel)-.16*travel);
+    return {x,y,shaft,caught};
+  }
+  function scythe(body,behind){
+    if(!scene.weapon)return;
+    const {x,y,shaft}=scene.weapon;
     if(!behind){
-      const span=Math.hypot(high[0]-low[0],high[1]-low[1]);
-      body('pole',high[0],high[1],35,alpha,shaft,.5,300/(span+878),span+878);
+      body('pole',x,y,35,1,shaft,.5,300/1910,1910);
       return;
     }
     const angle=shaft-.717,c=Math.cos(angle),s=Math.sin(angle);
     const bx=(950-1095)*.94,by=(525-1168)*.94;
-    body('blade',high[0]+bx*c-by*s,high[1]+bx*s+by*c,1900*.94,alpha,angle);
+    body('blade',x+bx*c-by*s,y+bx*s+by*c,1900*.94,1,angle);
   }
   function behind(){
-    for(const cue of scene.layers)if(reactions[cue.name].gesture==='blade')scythe(shoulder(),cue.amount,true,cue.mix);
+    scythe(shoulder(),true);
   }
   function render(){
     const face=head(),body=shoulder(),{x:gx,y:gy}=scene.spirit;
     const t=scene.time,sin=Math.sin;
 
     kitten(body);
+    scythe(body,false);
     // Composite weighted mouth drawings without duplicating the neutral lip.
     let remaining=1;
     const lips=[];
@@ -277,7 +302,7 @@ export function createCast(model,regions,reactions,emit,rig){
       const mouth=reactions[name].mouth;
       if(mouth==='still')continue;
       const settle=name==='Fluster'?1-smooth((elapsed-3.1)/1.45):1;
-      const alpha=mix*settle*(mouth==='smile'?smooth((amount-.55)/.45):smooth((amount-.12)/.8));
+      const alpha=mix*settle*(mouth==='smile'?smooth((amount-.71)/.29):smooth((amount-.12)/.8));
       lips.push([mouth,Math.min(1,alpha/Math.max(remaining,.0001))]);
       remaining-=alpha;
     }
@@ -290,7 +315,6 @@ export function createCast(model,regions,reactions,emit,rig){
       if(name==='Dismay'){
         face('shade',669,406,360,.9*a);face('stress',846,305,80,a);
       }
-      if(gesture==='blade')scythe(body,phase,false,weight);
       if(name==='Butterfly'){
         // Two landings. Only the feet follow the index finger, so opening
         // the wings cannot make the butterfly slide off the fingertip.
@@ -329,7 +353,7 @@ export function createCast(model,regions,reactions,emit,rig){
         if(tremble)floating('shiverLines',164+6*sin(38*t),-27,96,tremble*(.71+.27*sin(8*t)),-.17);
       }
       if(name==='Happy'){
-        for(const start of [3.22,3.8,6.63,7.14]){
+        for(const start of [4.74,5.32,8.46,8.97]){
           const v=smooth((elapsed-start)/1.63);
           floating('heart',-69-46*v,-117-136*v,38+36*v,arrive*sin(Math.PI*v),-.3+.23*v);
         }

@@ -480,7 +480,7 @@ async function start(){
     function drawKitten(paint,front){
       // The forepaws drape over the near edge as soon as the chin clears it.
       const {lip:[x,y],rise}=scene.kitten;
-      const depth=front?198*rise**6+49*rise:197*rise**7;
+      const depth=front?94*rise**3:68*rise**4;
       gl.uniform4f(u('sleeveLip'),(x-ci.CanvasOriginX)/units,(ci.CanvasOriginY-y)/units,units,depth);
       drawingCat=true;attachments(paint);drawingCat=false;
     }

@@ -5,8 +5,8 @@ function ease(v){const t=clamp(v,0,1);return t*t*(3-2*t)}
 // Shared with the offline pose and silhouette checks.
 export function gestureAmount(t,length,spec){
   const arrival=clamp(t/spec.onset,0,1),back=clamp((length-t)/spec.release,0,1);
-  // Spend longer at the mouth of the sleeve. Keep zero endpoint velocity.
-  const lift=v=>ease(v)+.49*v*v*(1-v)*(1-v)*Math.sin(2*Math.PI*v);
+  // Constant speed through the sleeve opening, quadratic run-in and run-out.
+  const lift=v=>v<.16?v*v/.2688:v>.84?1-(1-v)**2/.2688:(v-.08)/.84;
   if(spec.gesture==='cat')return lift(arrival)*lift(back);
   return ease(arrival+.055*Math.sin(Math.PI*arrival))*ease(back-.038*Math.sin(Math.PI*back));
 }
@@ -41,7 +41,7 @@ export function createPlayer(model,motions,draw,reactions={}){
   let sequence=0,samples=[],source=[],velocity={},initialVelocity={};
   const duration=id=>clips[id].length;
   // Freeze at a meaningful contact or a steady gaze, never mid blink.
-  const holdAt={Listen:1.8,Look:5.3,Wink:.9,Vow:2.03,Happy:3.96,Pat:4.02,Grab:3.17,Butterfly:3.36,Moved:2.85,Fluster:4.62};
+  const holdAt={Listen:1.8,Look:5.3,Wink:.9,Vow:2.03,Happy:5.84,Pat:4.02,Grab:3.17,Butterfly:3.36,Moved:2.85,Fluster:4.62};
   const holdBox=document.querySelector('#hold'),rest=document.querySelector('#reset');
   let exchange=0,next=11.6,previous='',from={},pose={},last=null,frame=0;
   // Keep the companion's last visible offset when a basic motion is cut short.

@@ -61,7 +61,7 @@ function trajectory(layer,scene,body,head,home,reactions){
   const ramp=(start,span)=>spiritEase((elapsed-start)/span);
   const recoil=ramp(2.03,.34),scared=ghost==='fright'?recoil*spiritEase(a/.63):0;
   const hide=ghost==='fright'?ramp(2.67,.52)*spiritEase((a-.12)/.53):0;
-  const delight=ramp(2.91,.82)*(1-ramp(5.11,.82))+ramp(6.52,.82);
+  const delight=ramp(4.42,.82)*(1-ramp(6.89,.82))+ramp(8.32,.82);
   const nod=ramp(1.22,.64)*(1-ramp(2.13,.7))+.72*ramp(4.18,.53)*(1-ramp(4.94,.71));
   const weight=k=>{
     if(ghost==='adoring')return mood*(k==='shine'?1-delight:k==='content'?delight:0);

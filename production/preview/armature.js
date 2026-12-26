@@ -42,7 +42,8 @@ export function loadArms(g){
     const pole=tracksAt.reduce((v,p)=>v+(p.gesture==='blade'?p.mix*p.u:0),0);
     const pet=tracksAt.reduce((v,p)=>v+(['pat','stroke'].includes(p.gesture)?p.mix*p.u:0),0);
     const cat=tracksAt.reduce((v,p)=>v+(p.gesture==='cat'?p.mix*p.u:0),0);
-    const arcOut=side===0?-.216*chest*lift:(.34*chest+.23*pole+.24*pet+.18*cat)*lowering**3;
+    const cover=tracksAt.reduce((v,p)=>v+(p.gesture==='shelter'?p.mix*p.u:0),0);
+    const arcOut=side===0?-.216*chest*lift-.36*cover*pole:(.34*chest+.23*pole+.24*pet+.18*cat)*lowering**3+.49*cat*lowering**2;
     const turn=side===0?[0,Math.sin(arcOut),0,Math.cos(arcOut)]:[0,0,Math.sin(arcOut),Math.cos(arcOut)];
     const swing=Math.sin(2.31*time+side*.47)+.37*Math.sin(3.76*time-.6);
     for(const {node,rotation,translation,index:i} of bones){
@@ -50,7 +51,7 @@ export function loadArms(g){
       // Blend from the shoulder out to the fingertips. Never offset a
       // world-space endpoint separately from its parent joint.
       const delay=i===0?0:i>=10?1:i===9 ? .78 : i===1 ? .47 : .47*(i-1)/8;
-      for(const {gesture,clip,u,mix:base,trail=base,returning} of tracksAt){
+      for(const {gesture,clip,u,mix:base,trail=base,returning,balance=0} of tracksAt){
         const mix=base+(trail-base)*delay;
         const posTrack=clip?.get('translation'+node);
         const r=posTrack?key(posTrack,u,3):translation;
@@ -71,6 +72,13 @@ export function loadArms(g){
           const outside=sign*arc*(.008+.031*(returning||0));
           const a=waveAngle+sway+flick+(i===0?outside:i===9?-.6*outside:0);
           q=product(q,[0,0,Math.sin(a),Math.cos(a)]);
+          if(gesture==='blade'&&i===0){
+            // Transfer weight from the high hand to the lower palm. Move
+            // the entire chain so the pole still meets both fingers.
+            const lift=balance*(side ? .082 : -.053),turn=balance*(side ? -.008 : -.083);
+            q=product([0,0,Math.sin(turn),Math.cos(turn)],
+              product([Math.sin(lift),0,0,Math.cos(lift)],q));
+          }
         }
         if(active&&i>=10){
           const finger=Math.floor((i-10)/3);
@@ -173,7 +181,9 @@ export function armPainter(gl,rig){
   uniform vec4 base;
   uniform vec2 factor;
   uniform vec2 pivot;
-  uniform float stroke,pet,cradle;
+  uniform float stroke,pet,cradle,scoop;
+  uniform vec2 opening;
+  varying vec2 cuffOffset;
   varying vec3 N;
   varying vec2 uv;
   varying float depth;
@@ -273,7 +283,20 @@ export function armPainter(gl,rig){
         xy+=wrap*(vec2(21.,-28.)-.33*span);
       }
     }
+    if(pivot.x>600.&&material!=2.){
+      float reach=scoop*smoothstep(-.83,.08,tex.y);
+      xy-=axis.xy*reach*72.;v.z-=reach*(64.+axis.z*123.);
+    }
+    if(pivot.x<600.&&material!=2.){
+      float open=scoop*smoothstep(-.68,.03,tex.y);
+      v.z+=open*142.;
+      xy.y-=open*23.;
+    }
     xy=base.xy+xy*(5600./(5600.-v.z))+N.xy*stroke;
+    cuffOffset=xy-opening;
+    if(pivot.x<600.&&material!=2.){
+      v.z+=scoop*smoothstep(-.72,.02,tex.y)*225.*(1.-smoothstep(56.,121.,cuffOffset.x))*smoothstep(-26.,1.,cuffOffset.y+.00163*cuffOffset.x*cuffOffset.x);
+    }
     v.z-=reaper*drape*228.;
     gl_Position=vec4((xy)*factor+vec2(-1.,1.),(150.-v.z+stroke*1.9)/1250.,1.);
   }`);
@@ -282,7 +305,9 @@ export function armPainter(gl,rig){
   varying vec3 N;
   varying float depth;
   varying vec2 uv;
-  uniform float material,stroke,reaper,drape;
+  uniform float material,stroke,reaper,drape,scoop;
+  varying vec2 cuffOffset;
+  uniform vec2 pivot;
   void main(){
     vec3 n=normalize(N);
     float d=dot(n,normalize(vec3(-.43,-.59,.86)));
@@ -340,6 +365,17 @@ export function armPainter(gl,rig){
     }else if(material==4.){
       col=mix(vec3(.64,.477,.52),vec3(.79,.157,.222),reaper);
     }
+    // A rolled, shaded opening on the near cuff. The reaching fingers
+    // disappear behind the same lip that next occludes the kitten.
+    if(scoop>0.){
+      vec2 dxy=cuffOffset+vec2(0.,40.);
+      float rim=length(dxy/vec2(108.,41.));
+      if(pivot.x<600.&&material!=2.){
+        float shadow=scoop*(1.-smoothstep(.75,1.09,rim));
+        col*=1.-shadow*(.62-.20*dxy.y/41.);
+      }
+      if(pivot.x>600.&&material==2.&&abs(cuffOffset.x)<83.&&cuffOffset.y+.00163*cuffOffset.x*cuffOffset.x>0.)discard;
+    }
     if(stroke>0.)col=ink;
     gl_FragColor=vec4(col,1.);
   }`);
@@ -361,6 +397,8 @@ export function armPainter(gl,rig){
   return (scene,scale,origin,source,hands,only)=>{
     gl.useProgram(program);
     gl.uniform1f(u('reaper'),+scene.reaper);
+    gl.uniform1f(u('scoop'),scene.scoop);
+    gl.uniform2f(u('opening'),scene.opening[0]-origin[0],scene.opening[1]-origin[1]);
     gl.uniform2f(u('factor'),2*scale/gl.drawingBufferWidth,-2*scale/gl.drawingBufferHeight);
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);
     for(const slot of slots)gl.enableVertexAttribArray(slot);

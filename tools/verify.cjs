@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {createServer}=require('../production/preview/serve.cjs');
 const {build,output}=require('../production/preview/build-offline.cjs');
-const dest=path.resolve(__dirname,'../reports/runtime-v14');
+const dest=path.resolve(__dirname,'../reports/runtime-v15');
 async function ready(page){
   await page.waitForFunction(()=>window.tlipoca?.player.state.time>.08,null,{timeout:12000});
   const startup=await page.evaluate(()=>{
@@ -149,8 +149,8 @@ async function check(){
         }
       };
       click('hold');
-      for(const id of ['Listen','Look','Wink','Pat','Moved','Butterfly','Fluster']){
-        player.play(id);step(112);
+      for(const id of ['Listen','Look','Wink','Pat','Moved','Butterfly','Fluster','Happy','Reap']){
+        player.play(id);step(id==='Happy'?126:112);
         const at=player.state.elapsed;
         step(4);
         if(!player.state.held||at!==player.state.elapsed)throw Error('Hold failed '+id);

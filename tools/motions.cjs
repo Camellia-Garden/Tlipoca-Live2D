@@ -116,7 +116,7 @@ const expression={
 // id, label, ghost, gesture, tilt, lean, pitch, gaze x/y, seconds
 const pairs=[
  ['Shy','害羞','shyGhost','pinch',-12,-4,-8,.91,-.23,8.2],
- ['Happy','抱黑猫','adoring','cat',20,3,-7,-.86,-.53,11.6],
+ ['Happy','抱黑猫','adoring','cat',20,3,-7,-.86,-.53,15],
  ['Vow','抚胸','pledge','vow',9,3,4,-.55,.18,7.6],
  ['Grab','提尾巴','surprised','grip',-13,-4,2,-.85,-.12,8.4],
  ['Pat','摸摸头','content','pat',-9,4,-5,.95,-.42,8.8],
@@ -137,7 +137,7 @@ const pairs=[
 ];
 const reactions={};
 // Hands anticipate the lighter gestures and take longer to settle with a prop.
-const pacing={wipe:[1.81,1.72],perch:[1.73,1.61],catch:[1.52,1.73],pat:[1.83,1.74],cat:[3.46,3.17],vow:[1.39,1.47],grip:[1.83,1.69],pinch:[1.76,1.65],
+const pacing={wipe:[1.81,1.72],perch:[1.73,1.61],catch:[1.52,1.73],pat:[1.83,1.74],cat:[5.4,4.74],vow:[1.39,1.47],grip:[1.83,1.69],pinch:[1.76,1.65],
   cuff:[1.59,1.52],hug:[1.66,1.62],blade:[1.82,1.74],
   wave:[1.41,1.48]};
 for(const [name,label,ghost,gesture,tilt,lean,pitch,x,y,duration] of pairs){
@@ -151,7 +151,7 @@ for(const [name,label,ghost,gesture,tilt,lean,pitch,x,y,duration] of pairs){
   const wobble=t=>Math.sin((t-onset)*TAU/(name==='Spin'?1.12:2.9))*hold(t);
   const focus=t=>ease(t/(onset*.64))*ease((duration-t)/.7);
   const eyes=name==='Sleep'?blink([1.19,.19,duration-2.39,.22]):
-    name==='Happy'?blink([2.72,.23,duration-5.93,.24]):
+    name==='Happy'?blink([4.52,.24,duration-9.26,.24]):
     name==='Moved'?blink([2.89,.13,.17,.19],[5.7,.14,.25,.17]):
     blink([Math.round(duration*.64*fps)/fps,.09,.065,.14]);
   const glance=t=>pulse(t,duration*.64,.34,duration*.12,.42);
@@ -159,7 +159,7 @@ for(const [name,label,ghost,gesture,tilt,lean,pitch,x,y,duration] of pairs){
   const form=({smile:.48,uneasy:-.17,quiver:-.19,pout:-.25,firm:-.09})[mouth]||0;
   // The gaze leads the prop. The eyebrow and head follow after it moves.
   const follow={
-    Happy:t=>[.49*pulse(t,.12,.53,1.08,.87),-.42*pulse(t,.11,.57,1.04,.84)],
+    Happy:t=>[.46*pulse(t,.12,.56,2.51,1.03),-.42*pulse(t,.11,.6,2.32,1.32)],
     Victory:t=>[.51*pulse(t,1.49,.61,.82,.59),.18*pulse(t,.41,.68,1.12,.81)],
     Pat:t=>[0,-.24*(pulse(t,2.06,.52,.18,.6)+pulse(t,3.55,.57,.2,.68)+pulse(t,5.26,.48,.19,.65))],
     Butterfly:t=>[.42*pulse(t,4.6,.58,.1,.91),.96*(pulse(t,.2,.75,.27,1.08)+pulse(t,4.46,.62,.34,.84)+pulse(t,7,.97,.5,.82))],
@@ -169,8 +169,10 @@ for(const [name,label,ghost,gesture,tilt,lean,pitch,x,y,duration] of pairs){
     Reap:t=>[-.38*pulse(t,2,.51,1.32,.65),.25*pulse(t,2,.44,1.02,.8)]
   }[name]||(()=>[0,0]);
   write(name,duration,{
-    tilt:t=>tilt*envelope(t)+(name==='Spin'?3.3:slow ? .9:1.2)*wobble(t),
-    lean:t=>lean*hold(t)+.8*wobble(t),
+    tilt:t=>tilt*envelope(t)+(name==='Reap'?4.3*pulse(t,.18,.52,.08,.81)-3.1*pulse(t,2.52,1.18,.4,1.72):0)+(name==='Spin'?3.3:slow ? .9:1.2)*wobble(t),
+    lean:t=>lean*hold(t)+.8*wobble(t)+(name==='Reap'?
+      -5.2*pulse(t,.08,.56,.08,.73)+3.6*pulse(t,.8,.51,.11,.6)
+      -4.1*pulse(t,2.38,1.29,.45,1.62)+2.3*pulse(t,5.75,1.17,.2,1.38):0),
     nod:t=>pitch*envelope(t)+6*follow(Math.max(0,t-.18))[1]*envelope(t)+(quick?1.65:1.1)*wobble(t),
     x:t=>follow(t)[0]*focus(t)+x*(focus(t)-.32*glance(t))-(name==='Shy'?1.42*pulse(t,3.32,.29,1.12,.47):0)+(name==='Nervous' ? .105*Math.sin(4.8*t)*hold(t):0),
     y:t=>(y+follow(t)[1])*focus(t)-(name==='Shy'?.52*pulse(t,3.08,.36,1.27,.52):0),left:eyes,right:eyes,

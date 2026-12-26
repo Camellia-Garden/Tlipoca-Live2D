@@ -98,7 +98,7 @@ function inspect(){
     const length=require('../production/model/export/'+clips[action][0].File).Meta.Duration;
     for(const outfit of [0,1]){
       model.parameters.values[0]=outfit;
-      let previous;
+      let previous,angleAtCatch;
       for(let i=0;i<=Math.round(length*60);i++){
         frames++;
         const time=i/60,amount=gestureAmount(time,length,{onset,release,gesture});
@@ -106,7 +106,19 @@ function inspect(){
         cast.lining();cast.underlay();cast.behind();cast.render();if(scene.kitten){cast.haunches();cast.paws()}
         const {arms,spirit:p}=scene,[l,r]=arms;
         const label=[action,outfit,i].join(' ');
+        if(action==='Happy'&&time>=2&&time<=3.85){
+          const k=scene.kitten;
+          assert(k&&k.rise>=previous.rise&&k.rise-previous.rise<.011,label+' uneven emergence');
+          if(i===123)assert(Math.abs(r.fx-l.wx)<68&&r.fy>l.wy,label+' missed right sleeve');
+        }
         if(action==='Reap'){
+          const w=scene.weapon;
+          if(w?.caught===1){
+            assert(dist([w.x,w.y],[r.gx,r.gy])<.001,label+' upper grip');
+            assert(Math.abs((l.gx-w.x)*Math.cos(w.shaft)+(l.gy-w.y)*Math.sin(w.shaft))<.001,label+' lower grip');
+          }
+          if(i===110){assert.equal(w.caught,1);angleAtCatch=w.shaft}
+          if(i===228)assert(w.shaft>angleAtCatch+.12,label+' no weight shift');
           if(time<=2)assert(!p.behind&&!p.weight('surprised')&&!p.weight('fright'),label+' premature shock');
           if(time>2.38&&time<2.62)assert(!p.behind&&p.weight('surprised')>.95,label+' missing shock');
           if(time>3.22&&time<8.7)assert(p.behind&&p.weight('fright')>.99&&p.x<1010,label+' left cover');
@@ -154,7 +166,7 @@ function inspect(){
           maxTailStep=Math.max(maxTailStep,dist(tail,previous.tail));
           assert(step<26&&maxGhostStep<47&&maxTailStep<65,label+' jump '+[step,maxGhostStep,maxTailStep]);
         }
-        previous={arms,head,tail};
+        previous={arms,head,tail,rise:scene.kitten?.rise};
       }
     }
   }

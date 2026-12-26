@@ -87,7 +87,7 @@ module.exports=async function ghostCoverage(){
   // Read the actual camera uniforms and the two opaque kitten passes.
   // Changing the size of the weapon must not change the portrait scale.
   const uniform=id=>gl.getUniform(base,gl.getUniformLocation(base,id));
-  result.lockedFrames=0;result.catFrames=0;
+  result.lockedFrames=0;result.catFrames=0;result.emergence=[];
   function checkStaging(){
     player.sample(0);
     const view=()=>[...uniform('scale'),...uniform('center')].join(',');
@@ -98,23 +98,41 @@ module.exports=async function ghostCoverage(){
       result.lockedFrames++;
     }
     const arrays=gl.drawArrays;
-    let count;
+    let count,skip=false;
+    const pixels=()=>{const data=new Uint8Array(c.width*c.height*4);
+      gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,data);return data};
     gl.drawArrays=function(...args){
       if(gl.getParameter(gl.CURRENT_PROGRAM)===base&&uniform('part')===-6){
         if(uniform('opacity')!==1)throw Error('Transparent kitten');
+        if(skip)return;
         count++;
       }
       arrays.apply(gl,args);
     };
     try{
-      for(const t of [.1,1.55,1.88,2.03,2.25,2.6,3.82,8.7,9.62,10.03,11.46]){
+      for(const t of [.1,1.55,1.88,2.03,2.25,2.6,3.12,3.6,3.82,4.31,5.48,8.7,10.35,11.46,12.67,13.5,14.83]){
         count=0;
         player.sample(t,'Happy',t);
         const cat=tlipoca.scene.kitten;
-        if(count!==(cat?2:0)||t===3.82&&cat?.nest!==1||t===1.88&&!(cat?.rise>0&&cat.rise<.5))
+        if(count!==(cat?2:0)||t===5.48&&cat?.nest!==1||t===2.6&&!(cat?.rise>0&&cat.rise<.5))
           throw Error('Bad kitten lift '+[t,count,cat?.rise]);
         result.catFrames++;
       }
+      // Compare the completed frame with the identical pose minus just
+      // the two cat passes. Measure actual exposure, including cuff depth.
+      const area=[];
+      for(const t of [2.05,2.42,2.76,3.14,3.61,3.93]){
+        player.sample(t,'Happy',t);
+        const real=pixels();skip=true;draw();skip=false;
+        const bg=pixels();let changed=0;
+        for(let i=0;i<real.length;i+=4){
+          if(Math.abs(real[i]-bg[i])+Math.abs(real[i+1]-bg[i+1])+Math.abs(real[i+2]-bg[i+2])>24)changed++;
+        }
+        area.push(changed);
+      }
+      result.emergence.push(area);
+      if(area[0]||!area[1]||area[1]>.22*area[5]||area[2]>.65*area[5]||area[4]<area[5]*.78||
+        area.slice(1,5).some((v,i)=>v<=area[i]))throw Error('Abrupt cat reveal '+area);
     }finally{gl.drawArrays=arrays}
   }
   result.visible=[];
@@ -128,7 +146,7 @@ module.exports=async function ghostCoverage(){
     result.visible.push(fractions);
     if(fractions[0]<.8||fractions[4]<.8||fractions.slice(1,4).some(v=>v<.025||v>.61))
       throw Error('Scythe shelter '+JSON.stringify(result.visible));
-    for(const [id,t,k] of [['Happy',2.41,'shine'],['Happy',3.84,'content'],['Vow',2,'pledge'],['Vow',2,'content']]){
+    for(const [id,t,k] of [['Happy',3.41,'shine'],['Happy',5.54,'content'],['Vow',2,'pledge'],['Vow',2,'content']]){
       player.sample(t,id,t);
       if(tlipoca.scene.spirit.weight(k)<.82)throw Error('Missing companion cue '+[o,id,t,k]);
     }
