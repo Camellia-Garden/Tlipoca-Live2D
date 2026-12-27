@@ -19,7 +19,7 @@ precision highp float;
 varying vec2 st,art;
 uniform sampler2D atlas;
 uniform float opacity,part,contactLine;
-uniform vec4 sleeveLip;
+uniform vec4 sleeveLip,summon;
 uniform vec2 gaze;
 uniform vec4 expression; // lash drop, inner slope, shadow, smiling arc
 uniform vec4 emotion; // sulky, shy, bright, teary
@@ -163,6 +163,57 @@ vec4 changingEye(){
   return vec4(mix(orig.rgb,c.rgb,blend),base.a);
 }
 void main(){
+  if(part== -8.){
+    // The index leaves a fine scarlet line. The four diamond marks echo
+    // the inlay on the blade and light up only after the fingertip passes.
+    vec2 p=(st-.5)*3.2;
+    float f=summon.x,arc=6.2831853*f;
+    float r=length(p),a=mod(atan(p.y,p.x)+7.8539816,6.2831853);
+    float swept=1.-smoothstep(arc,arc+.042,a);
+    float ink=abs(r-1.);
+    float ticks=abs(fract(a*3.8197186+.5)-.5);
+    float dash=max(abs(r-1.09)-.045,ticks-.034);
+    float line=min(ink,min(abs(r-.858)+.003,dash+.011));
+    float gem=abs(r-.916)*.58+abs(sin(a*2.))*.48;
+    line=min(line,abs(gem-.071));
+    float star=abs(sin(a*2.))*.54+abs(r-1.)*.38;
+    float point=length(p-vec2(sin(arc),-cos(arc)));
+    float gleam=max((1.-smoothstep(.012,.062,star))*swept,1.-smoothstep(.018,.09,point));
+    float rune=abs(abs(p.x)+.53*abs(p.y)-.21);
+    float close=smoothstep(.63,.98,f);
+    float facets=(1.-smoothstep(.0,.026,min(rune,abs(p.x)*.9+max(0.,abs(p.y)-.39))))*close;
+    float core=max(facets,(1.-smoothstep(.011,.031,line))*swept);
+    gleam=max(gleam,close*(1.-smoothstep(.0,.23,abs(p.x)+.6*abs(p.y))));
+    float fog=max(exp(-ink*13.)*swept,exp(-point*10.));
+    float alpha=clamp(.60*fog+core+.93*gleam,0.,1.)*opacity;
+    vec3 color=mix(vec3(.82,.025,.16),vec3(1.,.41,.52),core);
+    color=mix(color,vec3(1.,.93,.77),max(gleam,.91*core*(1.-smoothstep(.0,.011,line))));
+    gl_FragColor=vec4(color*alpha,alpha);
+    return;
+  }
+  if(part== -10.){
+    // The same travelling edge that reveals the blade starts at the fist.
+    vec4 pole=texture2D(atlas,st);
+    float v=(st.y-summon.x)/summon.y;
+    float end=min(v,1.-v)*summon.z;
+    float flare=(1.-smoothstep(2.,48.,end))*(1.-smoothstep(.58,1.,summon.w));
+    vec3 tint=mix(vec3(1.,.04,.18),vec3(1.,.91,.7),smoothstep(.6,.98,flare));
+    gl_FragColor=vec4(mix(pole.rgb,tint,flare)*pole.a,pole.a);
+    return;
+  }
+  if(part== -9.){
+    // Draw out the metal from the socket to the tip, keeping every
+    // revealed texel rigidly on the same handle throughout the pull.
+    float dist=length((art-summon.xy)*summon.z);
+    float rim=148.+summon.w*1480.-dist;
+    vec4 blade=texture2D(atlas,st);
+    float light=1.-smoothstep(0.,95.,rim);
+    vec3 col=mix(blade.rgb,vec3(1.,.055,.19),light);
+    col=mix(col,vec3(1.,.91,.74),1.-smoothstep(.0,21.,rim));
+    float alpha=blade.a*smoothstep(-2.,4.,rim)*opacity;
+    gl_FragColor=vec4(col*alpha,alpha);
+    return;
+  }
   if(part== -7.){
     if(st.y>contactLine||texture2D(atlas,st).a<.35)discard;
     gl_FragColor=vec4(0.);
@@ -170,7 +221,8 @@ void main(){
   }
   if(part== -6.){
     vec2 offset=(art-sleeveLip.xy)*sleeveLip.z;
-    if(-offset.y+.00163*offset.x*offset.x+3.*sin(.073*offset.x)>sleeveLip.w)discard;
+    float rim=.00163*min(15625.,offset.x*offset.x)+2.*sin(.073*offset.x);
+    if(-offset.y+rim>sleeveLip.w)discard;
     vec4 prop=texture2D(atlas,st);
     if(prop.a<.025)discard;
     gl_FragColor=vec4(prop.rgb*prop.a,prop.a)*opacity;
@@ -378,6 +430,15 @@ async function start(){
       quad[k*4+2]=(tx+i*tw)/4096;quad[k*4+3]=1-(ty+V*th)/4096;
     }
     if(drawingCat)gl.uniform1f(part,-6);
+    if(rect===regions.pole&&activeScene.weapon){
+      gl.uniform4f(u('summon'),ty/4096,th/4096,h,activeScene.weapon.handle);
+      gl.uniform1f(part,-10);
+    }
+    if(rect===regions.blade&&activeScene.weapon){
+      const {grip:[gx,gy],blade}=activeScene.weapon;
+      gl.uniform4f(u('summon'),(gx-ci.CanvasOriginX)/units,(ci.CanvasOriginY-gy)/units,units,blade);
+      gl.uniform1f(part,-9);
+    }
     gl.uniform1f(opacity,a);gl.bufferSubData(gl.ARRAY_BUFFER,0,quad);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,count);
     gl.disable(gl.DEPTH_TEST);gl.uniform1f(part,0);
@@ -446,6 +507,13 @@ async function start(){
         }
       }
       attachments(cast.render);
+      if(scene.weapon?.cast>0){
+        const {seal:[x,y],cast,orbit,close}=scene.weapon;
+        const size=1-.36*close;
+        gl.uniform1f(part,-8);gl.uniform1f(opacity,cast);
+        gl.uniform4f(u('summon'),orbit,0,0,0);
+        quadDraw([0,0,4096,4096],x,y,332.8*size,297.6*size,0,.5,.5,cast);
+      }
       // Depth-only mask from the current, deformed shoulder and mantle.
       gl.enable(gl.DEPTH_TEST);gl.colorMask(false,false,false,false);
       gl.depthFunc(gl.ALWAYS);
@@ -456,15 +524,13 @@ async function start(){
       const origin=[cx-w/(2*s),cy-h/(2*s)];
       // Keep the companion outside the costume. Only the fingertips at
       // contact may overlap its lower contour. Preserve cuff depth elsewhere.
-      // Sandwich the lower body between the supporting and wrapping sleeves.
-      if(scene.kitten){
-        paintArms(scene,s,origin,program,false,0);
-        paintArms(scene,s,origin,program,true,0);
-        for(const loc of [pos,uv,rest])gl.enableVertexAttribArray(loc);
-        drawKitten(cast.haunches,false);
-      }
-      paintArms(scene,s,origin,program,false,scene.kitten?1:undefined);
+      // One depth buffer for both arms, the cat's torso and the hands.
+      // The forepaws drape over both at the end of the lift.
+      paintArms(scene,s,origin,program,false);
       for(const loc of [pos,uv,rest])gl.enableVertexAttribArray(loc);
+      if(scene.kitten)drawKitten(cast.haunches,false);
+      // The staff runs in front of the forearms and behind curled fingers.
+      if(scene.weapon?.handle)attachments(cast.handle);
       if(!behind)attachments(()=>{
         spirit();
         gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.ALWAYS);gl.depthRange(0,0);
@@ -473,16 +539,22 @@ async function start(){
         spirit();
         gl.depthRange(0,1);gl.colorMask(true,true,true,true);
       });
-      paintArms(scene,s,origin,program,true,scene.kitten?1:undefined);
+      paintArms(scene,s,origin,program,true);
       for(const loc of [pos,uv,rest])gl.enableVertexAttribArray(loc);
       if(scene.kitten)drawKitten(cast.paws,true);
     }
     function drawKitten(paint,front){
       // The forepaws drape over the near edge as soon as the chin clears it.
       const {lip:[x,y],rise}=scene.kitten;
-      const depth=front?94*rise**3:68*rise**4;
+      const depth=(front?98*rise**3:58*rise**4)+760*rise**12;
+      if(!front){
+        const z=686-305*scene.kitten.nest;
+        const d=.5+.5*(150-z)/1250;
+        gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.depthRange(d,d);gl.depthMask(false);
+      }
       gl.uniform4f(u('sleeveLip'),(x-ci.CanvasOriginX)/units,(ci.CanvasOriginY-y)/units,units,depth);
       drawingCat=true;attachments(paint);drawingCat=false;
+      if(!front){gl.depthRange(0,1);gl.depthMask(true)}
     }
     function frontCloth(i,kind){
       const b=meshes[i];

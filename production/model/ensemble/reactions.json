@@ -130,8 +130,9 @@
     "ghost": "fright",
     "gesture": "blade",
     "arm": "blade",
-    "onset": 1.82,
-    "release": 1.74
+    "detail": "stow",
+    "onset": 4.4,
+    "release": 2.54
   },
   "Butterfly": {
     "label": "指尖蝶",

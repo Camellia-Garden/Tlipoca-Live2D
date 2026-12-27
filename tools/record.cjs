@@ -5,9 +5,9 @@ const {once}=require('node:events');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {build,output}=require('../production/preview/build-offline.cjs');
-// Optional paired close-up. Supply an offline page built at the previous revision.
-const compare=process.env.TLIPOCA_V14_HTML;
-const file=path.join(__dirname,'../production/preview',compare?'Gestures-v14-v15.mp4':'Tlipoca-v15.mp4');
+// Optional paired comparison. Supply an offline page built at the previous revision.
+const compare=process.env.TLIPOCA_V15_HTML;
+const file=path.join(__dirname,'../production/preview',compare?'Gestures-v15-v16.mp4':'Tlipoca-v16.mp4');
 async function record(){
   build();
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
@@ -64,8 +64,8 @@ async function record(){
       }
       const counts=panels.map(id=>Math.round(durations[id]*60)+18);
       // Record the real live hand-off while switching grips and reaching for the companion.
-      panels.push('Hold');counts.push(900);
-      const transition=new Map([[0,'Happy'],[395,'Reap'],[690,'Happy']]);
+      panels.push('Hold');counts.push(1284);
+      const transition=new Map([[0,'Happy'],[395,'Reap'],[800,'Happy']]);
       const total=counts.reduce((sum,n)=>sum+n,0);
       let frame=0;
       for(const [pair,id] of panels.entries())for(let n=0;n<counts[pair];n++,frame++){
@@ -79,7 +79,7 @@ async function record(){
             actor.sample(t);actor.state.hold=true;actor.state.auto=false;
           }
           if(transition.has(n))actor.play(transition.get(n));
-          if(n===810)view.document.querySelector('#reset').click();
+          if(n===1080)view.document.querySelector('#reset').click();
           actor.tick(t*1000);
         }
         [0,1].forEach(i=>{
@@ -95,7 +95,7 @@ async function record(){
             ctx.restore();
             ctx.textAlign='center';ctx.textBaseline='middle';
             ctx.font='600 27px Microsoft YaHei';ctx.fillStyle=i?'#ffced1':'#e1dde4';
-            ctx.fillText((i?'v15':'v14')+'   /   '+(id==='Hold'?'连续换动作':view.tlipoca.reactions[key].label),270+i*540,760);
+            ctx.fillText((i?'v16':'v15')+'   /   '+(id==='Hold'?'连续换动作':view.tlipoca.reactions[key].label),270+i*540,760);
             return;
           }
           p.values[outfit]=i;

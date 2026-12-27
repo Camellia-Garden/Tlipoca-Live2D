@@ -122,7 +122,7 @@ export function createCast(model,regions,reactions,emit,rig){
   function contactBeat(name,t){
     const beat=(at,down,hold,up)=>smooth((t-at)/down)*smooth((at+down+hold+up-t)/up);
     switch(name){
-      case 'Reap':return beat(2.38,1.29,.45,1.62)-.58*beat(5.75,1.17,.2,1.38);
+      case 'Reap':return beat(4.96,1.29,.45,1.62)-.58*beat(8.33,1.17,.2,1.38);
       case 'Pat':return beat(1.76,.57,.19,.62)+beat(3.27,.63,.4,.57)+beat(5.08,.49,.24,.65);
       case 'Grab':return beat(1.78,1.07,.67,1.29)+.42*beat(5.03,.6,.19,.75);
       case 'Butterfly':return beat(1.47,.91,1.92,.87)+.84*beat(5.36,.79,.85,.83);
@@ -136,10 +136,17 @@ export function createCast(model,regions,reactions,emit,rig){
     const parts=samples.flatMap(({name,amount,mix,trail=mix,returning,beat})=>{
       const gesture=reactions[name]?.gesture;
       const lead=['hug','grip','pinch','cat'].includes(gesture)?-dir:dir;
-      const split=gesture==='cat'?0:gesture==='blade' ? .029:gesture==='hug' ? .072:.054;
+      const split=gesture==='cat'||gesture==='blade'?0:gesture==='hug' ? .072:.054;
       const u=gesture?amount+split*lead*Math.sin(Math.PI*amount)*(1-1.65*(returning||0)):0;
       const part={gesture:reactions[name]?.arm||gesture,u,mix,trail,returning};
-      if(gesture==='blade')part.balance=u**3*(beat+.17*Math.sin(1.82*t-.4));
+      if(gesture==='blade'){
+        part.balance=u**3*(beat+.17*Math.sin(1.82*t-.4));
+        if(!returning)return [part];
+        return [part,{...part,gesture:'stow'}].map((v,i)=>{
+          const f=i?Number(returning):1-Number(returning);
+          return {...v,mix:mix*f,trail:trail*f};
+        }).filter(v=>v.mix||v.trail);
+      }
       const detail=reactions[name]?.detail;
       if(!detail||!beat)return [part];
       return [{...part,mix:mix*(1-beat),trail:trail*(1-beat)},
@@ -171,7 +178,7 @@ export function createCast(model,regions,reactions,emit,rig){
     const [fx,fy]=project(rigPose.tip);
     return {dir,u,drape,fx,fy,drag:driver.drag,sx,sy,x,y,wx,wy,gx,gy,positions,matrices,origin,rotation:[tip[0]-origin[0],tip[1]-origin[1]]};
   }
-  const cheekAngles={Happy:-.082,Cuddle:-.047,Dream:-.073,Shy:.057,Sulky:-.103,Grab:.043,Pat:.046,Reap:-.022,Victory:-.044,Nervous:.036,Moved:.027,Fluster:.039,Butterfly:-.055};
+  const cheekAngles={Happy:-.082,Cuddle:-.047,Dream:-.073,Shy:.057,Sulky:-.103,Grab:.043,Pat:.046,Reap:-.084,Victory:-.044,Nervous:.036,Moved:.027,Fluster:.039,Butterfly:-.055};
   function prepare(cue){
     const {layers,time,companion=[0,0,0]}=cue;
     const primary=layers[0];
@@ -198,12 +205,12 @@ export function createCast(model,regions,reactions,emit,rig){
     // Accumulate expression controls on the same continuous weights as the arms.
     scene.expression=[0,0,0,0];
     scene.emotion=[0,0,0,0];
-    scene.weapon=weaponPose(cues,arms);
+    scene.weapon=weaponPose(cues,arms,body);
     scene.kitten=null;
     const pickup=cues.reduce((v,p)=>v+(p.name==='Happy'?p.mix*p.amount:0),0);
     scene.pickup=pickup;
-    scene.scoop=smooth((pickup-.1)/.15)*smooth((.8-pickup)/.14);
-    scene.opening=body.point(arms[0].wx+15,arms[0].wy+30);
+    scene.scoop=smooth((pickup-.08)/.16)*smooth((.78-pickup)/.21);
+    scene.opening=body.point(arms[1].wx-110,arms[1].wy+12);
     for(const {name,amount,mix} of cues){
       const {drop,slope,shadow,mouth}=reactions[name];
       const strength=mix*smooth(amount/.86);
@@ -235,19 +242,19 @@ export function createCast(model,regions,reactions,emit,rig){
     // The moving sleeve opening occludes the cat. Never fade it into view.
     const amount=scene.pickup;
     if(amount<=.29)return;
-    const [sleeve,hand]=scene.arms,t=scene.time;
-    const rise=Math.max(0,Math.min(1,(amount-.347)/.407));
-    const nest=smooth((amount-.74)/.26);
+    const [hand,sleeve]=scene.arms,t=scene.time;
+    const rise=Math.max(0,Math.min(1,(amount-.348)/.365));
+    const nest=smooth((amount-.731)/.269);
     const [x,y]=body.local(...head().point(451,737));
     const lip=scene.opening;
-    const free=smooth((rise-.42)/.58);
-    const liftX=sleeve.wx+22+Math.min(70,hand.gx-sleeve.wx-77)*free;
-    // The receiving hand can still be high on a direct change from a
-    // hug. Ease the ears up to cheek height without crossing the eyes.
-    const reachY=sleeve.wy+252-415*rise;
+    // Hand off the load to the palm while the paws clear the far rim.
+    const free=smooth((rise-.39)/.58);
+    const liftX=(sleeve.wx-110)*(1-free)+(hand.wx+181)*free;
+    const up=smooth((rise-.60)/.40);
+    const reachY=(sleeve.wy+229-387*rise)*(1-up)+(hand.wy-40)*up;
     const liftY=(reachY+y+Math.hypot(reachY-y,43))*.5;
     const cx=liftX+(x-liftX)*nest,cy=liftY+(y-liftY)*nest;
-    const angle=-.045+.034*Math.sin(t*2.35)*nest-.18*Math.sin(Math.PI*rise);
+    const angle=-.045+.034*Math.sin(t*2.35)*nest+.097*Math.sin(Math.PI*rise);
     const scale=1+.12*smooth(rise);
     const draw=(name,dx,dy,width,turn=0,ax=.5,ay=.5)=>{
       const c=Math.cos(angle),s=Math.sin(angle);
@@ -259,29 +266,37 @@ export function createCast(model,regions,reactions,emit,rig){
     const {draw,nest}=scene.kitten;
     draw('kittenBody',0,0,360,.04*(1-nest)*Math.sin(scene.time*3.1));
   }
-  // One rigid prop for both passes, even during a replay or interruption.
-  // Start outside the frame, roll the blade over the shoulder and catch
-  // it with the high hand. After contact, both hands set the shaft angle.
-  function weaponPose(cues,[low,high]){
+  // Keep the origin of the summon at the knuckles. The shaft extends from
+  // the grip, followed by the blade from its socket out to the cutting tip.
+  function weaponPose(cues,[low,high],body){
     const a=cues.reduce((v,p)=>v+(p.name==='Reap'?p.amount*p.mix:0),0);
     if(!a)return null;
-    const travel=1-smooth(Math.sqrt(a/.48));
-    const caught=smooth((a-.34)/.31);
-    // The offstage endpoint stays fixed when the preceding gesture has
-    // a raised hand. Otherwise a tip can already be on screen at frame 1.
-    const x=high.gx+(2710-high.gx)*travel;
-    const y=high.gy+(2110-high.gy)*travel-224*Math.sin(Math.PI*travel);
+    const ink=p=>p.name==='Reap'?p.mix*(1-(p.returning||0))*smooth((p.amount-.16)/.04)*smooth((.71-p.amount)/.095):0;
+    const cast=cues.reduce((v,p)=>v+ink(p),0);
+    const trace=cast?cues.reduce((v,p)=>v+ink(p)*p.amount,0)/cast:0;
+    const orbit=smooth((trace-.2)/.30);
+    const theta=2*Math.PI*orbit-Math.PI/2;
+    const caught=smooth((a-.66)/.12);
     const grip=Math.atan2(high.gx-low.gx,low.gy-high.gy);
-    const shaft=grip*caught+(1-caught)*(1.08+.19*Math.sin(Math.PI*travel)-.16*travel);
-    return {x,y,shaft,caught};
+    const shaft=grip*caught+(1-caught)*(.28+.56*smooth((a-.57)/.20));
+    const handle=smooth((a-.57)/.165),blade=smooth((a-.65)/.33);
+    const x=high.gx,y=high.gy;
+    const close=smooth((trace-.5)/.09);
+    const seal=body.point((high.fx-104*Math.cos(theta))*(1-close)+x*close,
+      (high.fy-93*Math.sin(theta))*(1-close)+y*close);
+    return {x,y,shaft,caught,cast,orbit,theta,handle,blade,seal,grip:body.point(x,y),close};
   }
   function scythe(body,behind){
     if(!scene.weapon)return;
-    const {x,y,shaft}=scene.weapon;
+    const {x,y,shaft,handle,blade}=scene.weapon;
     if(!behind){
-      body('pole',x,y,35,1,shaft,.5,300/1910,1910);
+      if(handle>0){
+        const top=300*Math.min(1,handle*3),bottom=1610*handle;
+        body('pole',x,y,35,1,shaft,.5,top/(top+bottom),top+bottom);
+      }
       return;
     }
+    if(!blade)return;
     const angle=shaft-.717,c=Math.cos(angle),s=Math.sin(angle);
     const bx=(950-1095)*.94,by=(525-1168)*.94;
     body('blade',x+bx*c-by*s,y+bx*s+by*c,1900*.94,1,angle);
@@ -294,7 +309,6 @@ export function createCast(model,regions,reactions,emit,rig){
     const t=scene.time,sin=Math.sin;
 
     kitten(body);
-    scythe(body,false);
     // Composite weighted mouth drawings without duplicating the neutral lip.
     let remaining=1;
     const lips=[];
@@ -340,11 +354,11 @@ export function createCast(model,regions,reactions,emit,rig){
       }
       const floating=frame(()=>[gx,gy],()=>[gx+1,gy],0,0)();
       if(name==='Reap'){
-        const shock=smooth((elapsed-2.03)/.15)*(1-smooth((elapsed-2.65)/.28))*weight*smooth(phase/.64);
+        const shock=smooth((elapsed-4.61)/.15)*(1-smooth((elapsed-5.23)/.28))*weight*smooth(phase/.64);
         if(shock){
-          const pop=1+.26*sin(13*(elapsed-2.1))*(1-smooth((elapsed-2.18)/.43));
+          const pop=1+.26*sin(13*(elapsed-4.68))*(1-smooth((elapsed-4.76)/.43));
           floating('shock',-18,-219,105*pop,shock,.23);
-          for(const wait of [2.10,2.32]){
+          for(const wait of [4.68,4.90]){
             const v=smooth((elapsed-wait)/.54);
             floating('echo',-18,-216,147+99*v,shock*sin(v*Math.PI),.23);
           }
@@ -393,5 +407,6 @@ export function createCast(model,regions,reactions,emit,rig){
     const bob=.031*nest*Math.sin(t*2.35-.86);
     draw('kitten',0,0,360,bob);
   }
-  return {prepare,render,lining,underlay,vertices,behind,haunches,paws};
+  function handle(){scythe(shoulder(),false)}
+  return {prepare,render,lining,underlay,vertices,behind,handle,haunches,paws};
 }

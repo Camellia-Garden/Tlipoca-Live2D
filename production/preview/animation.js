@@ -7,7 +7,7 @@ export function gestureAmount(t,length,spec){
   const arrival=clamp(t/spec.onset,0,1),back=clamp((length-t)/spec.release,0,1);
   // Constant speed through the sleeve opening, quadratic run-in and run-out.
   const lift=v=>v<.16?v*v/.2688:v>.84?1-(1-v)**2/.2688:(v-.08)/.84;
-  if(spec.gesture==='cat')return lift(arrival)*lift(back);
+  if(spec.gesture==='cat'||spec.gesture==='blade')return lift(arrival)*lift(back);
   return ease(arrival+.055*Math.sin(Math.PI*arrival))*ease(back-.038*Math.sin(Math.PI*back));
 }
 export function compileClip(clip){
@@ -37,7 +37,7 @@ export function createPlayer(model,motions,draw,reactions={}){
   const target={x:0,y:0,inside:false},follow={x:0,y:0,weight:0,tilt:0,lean:0,nod:0};
   const actions=Object.keys(clips).filter(name=>name!=='Idle');
   const automatic=actions.filter(name=>!['Wink','Reap','Moved','Dream','Sleep','Grab','Pat'].includes(name));
-  let layers=[],manual=false,release=0;
+  let layers=[],manual=false,release=0,releaseLength=1.3;
   let sequence=0,samples=[],source=[],velocity={},initialVelocity={};
   const duration=id=>clips[id].length;
   // Freeze at a meaningful contact or a steady gaze, never mid blink.
@@ -81,7 +81,7 @@ export function createPlayer(model,motions,draw,reactions={}){
     const crossBody=across(a,b)||across(b,a);
     exchange=!old?0:action==='Reap'?1.68:old.name==='Reap'||action==='Happy'||old.name==='Happy'?1.76:same ? (a.arm===b.arm ? .56:1.14):crossBody?1.76:change?1.42:fly?1.29:a?.gesture?1.16:.74;
     from={...pose};state.action=action;
-    // The alarm starts when the scythe appears, including after a held pose.
+    // Let the hand finish the entire summon, even after a held pose.
     state.elapsed=exchange&&spec&&!['Reap','Happy'].includes(action)?Math.min(spec.onset,.86*duration(action)*.48):0;
     previous=action;
     if(state.paused)pause(false);else sync();
@@ -158,10 +158,10 @@ export function createPlayer(model,motions,draw,reactions={}){
     }
     if(release>0){
       release=Math.max(0,release-dt);
-      const a=ease(release/1.3);
+      const a=ease(release/releaseLength);
       addSource(a,true);
       for(const id of Object.keys(idle)){
-        if(id!=='ParamBreath'&&id!=='ParamGhostFloat')idle[id]=blend(idle[id],prior(id),id.endsWith('Open')?ease((release-1.12)/.18):a);
+        if(id!=='ParamBreath'&&id!=='ParamGhostFloat')idle[id]=blend(idle[id],prior(id),id.endsWith('Open')?ease(1-age/.18):a);
       }
     }
     const total=contributors.reduce((v,item)=>v+item.mix,0)||1;
@@ -171,7 +171,7 @@ export function createPlayer(model,motions,draw,reactions={}){
       const prev=previousSamples.find(v=>v.sequence===item.sequence);
       return {...item,mix,trail,tailRate:dt?clamp((trail-(prev?.trail??trail))/dt,-3,3):0,
         speed:prev&&dt?clamp((item.amount-prev.amount)/dt,-1.4,1.4):0,
-        rate:dt?clamp((mix-(prev?.mix??mix))/dt,-2.8,2.8):0,returning:Math.max(item.returning||0,release>0?ease((1.3-release)/.24):0)};
+        rate:dt?clamp((mix-(prev?.mix??mix))/dt,-2.8,2.8):0,returning:Math.max(item.returning||0,release>0?ease(age/(item.name==='Reap' ? .41 : .24)):0)};
     });
     const amount=samples.reduce((sum,p)=>sum+p.amount*p.mix,0);
     layers=amount>.00001?[{name:reactions[state.action]?state.action:samples.find(v=>v.name).name,
@@ -221,7 +221,11 @@ export function createPlayer(model,motions,draw,reactions={}){
     manual=false;
     if(state.action){
       origin=companion;age=0;
-      from={...pose};initialVelocity=velocity;source=samples;exchange=0;release=1.3;
+      from={...pose};initialVelocity=velocity;source=samples;exchange=0;
+      // A kitten at cheek height travels farther than one just peeking
+      // above the cuff. Leave time to lower it before dropping the arms.
+      const lifted=source.reduce((s,c)=>s+(c.name==='Happy'?c.mix*c.amount:0),0);
+      release=releaseLength=1.3+1.6*lifted;
       state.action='';state.elapsed=0;state.held=false;next=state.time+15;
       if(state.paused)pause(false);else sync();
     }

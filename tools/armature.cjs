@@ -46,6 +46,7 @@ for(const name of actions)g.animations.push({name,samplers:[],channels:[]});
 function target(name,s){
   const left=s<0;
   switch(name){
+    case 'stow':return target('blade',s);
     // Each pair defines the approach and contact end of a small performance.
     case 'pat':return left?null:[118,-249,537,1.12];
     case 'stroke':return left?null:[143,-183,551,1.15];
@@ -64,7 +65,7 @@ function target(name,s){
     case 'cuff':return left?[-188,27,305,1.43]:null;
     case 'wave':return left?null:[155,-94,324,.18];
     case 'vow':return left?null:[-74,97,263,2.41];
-    case 'blade':return left?[66,362,326,1.38]:[64,103,358,1.42];
+    case 'blade':return left?[-83,467,346,1.52]:[56,134,445,1.47];
   }
 }
 // An open palm has a long metacarpal section, offset knuckles and an
@@ -83,18 +84,27 @@ function handPose(name,s,t,shoulder,bend,base,result){
     catch:[-.81*s,-.36,.67],cradle:[-.84*s,-.18,.48],
     pinch:left?[.32,-.85,.26]:[-.46,-.57,.56],
     grip:left?[.09,-.87,.32]:[-.73,-.46,.42],
-    cuff:[.14,-.78,.38],blade:left?[.77,.18,.54]:[-.7,-.52,.46]
+    cuff:[.14,-.78,.38],blade:[],stow:[]
   }[name];
   if(name==='cat'){
-    const dip=ease((t-.18)/.17)*ease((.58-t)/.23);
-    const tuck=ease((t-.72)/.28);
-    if(left){
-      target[0]-=.42*(1-tuck);target[1]+=.53*(1-tuck);target[2]-=.51*(1-tuck);
-    }else{
-      target[0]-=.15*dip;target[1]+=.62*dip+.7*ease((t-.46)/.16)*(1-tuck);target[2]-=.64*dip;
-    }
-    if(left){target[0]+=.08*tuck;target[1]+=.98*tuck;target[2]-=1.18*tuck}
-    else{target[1]+=.72*ease(t/.38)*ease((.77-t)/.27);target[1]+=.24*tuck;target[2]-=1.17*tuck}
+    // Screen left reaches into the far cuff. Keep its palm outside the
+    // rim, with only the fingertips turned down. The other hand braces
+    // the outside of the bell, then folds across the kitten at the cheek.
+    const guide=pathAt(left?[
+      [0,.56,.4,.5],[.22,.94,.13,.21],[.348,.91,.57,-.23],
+      [.49,.95,.27,.1],[.64,.88,-.04,.25],[.78,.81,-.12,.35],
+      [.88,.77,-.04,-.17],[1,.66,.50,-.70]
+    ]:[
+      [0,-.64,.4,.48],[.23,-.36,-.32,.58],[.35,.09,-.38,.58],
+      [.55,.087,-.34,.58],[.73,-.71,-.15,.32],[.86,-.84,-.42,.14],[1,-.61,-.40,-.78]
+    ],t);
+    target.splice(0,3,...guide);
+  }
+  const casting=name==='blade'||name==='stow';
+  const circle=name==='blade'&&!left?ease((t-.06)/.125)*ease((.59-t)/.09):0;
+  if(casting){
+    const goal=left?[.84,.24,.46]:[-.78+.68*circle,-.54-.46*circle,.32-.08*circle];
+    target.splice(0,3,...goal);
   }
   let wrist=base;
   if(target&&t>0){
@@ -110,7 +120,7 @@ function handPose(name,s,t,shoulder,bend,base,result){
     // Keep the back of the hand in view through the entire stroke.
     const twist=axis(goal,pet?angle+.49:angle*(holding ? .58:name==='dab' ? .38:.66));
     aimed=product(inv(parent),product(twist,aimed));
-    const amount=name==='cat'?ease((t-.045)/.23):ease((t-.08)/.91);
+    const amount=name==='cat'?ease((t-.045)/.23):casting?ease((t-.018)/(left ? .59 : name==='blade' ? .16 : .5)):ease((t-.08)/.91);
     const sign=dot(aimed,base)<0?-1:1;
     wrist=unit(add(mul(base,1-amount),mul(aimed,amount*sign)));
   }
@@ -124,13 +134,14 @@ function handPose(name,s,t,shoulder,bend,base,result){
     catch:[.082,.12,.17,.22],cradle:[.24,.28,.31,.37]
   };
   const bends=fingers[name]??(holding&&name==='pinch'?[.32,.52,.63,.71]:holding?(name==='grip'?[.42,.57,.65,.74]:[.23,.42,.54,.63]):name==='cat'?[.31,.37,.43,.54]:shy?[.48,.55,.59,.65]:
-    open?[.046,.068,.094,.19]:name==='blade'?[.87,.96,1.03,1.05]:
+    open?[.046,.068,.094,.19]:casting?[.87,.96,1.03,1.05]:
     name==='grip'?[.20,.31,.44,.5]:name==='hug'?[.12,.18,.24,.34]:[.092,.128,.18,.26]);
   for(let i=0;i<4;i++){
     const delay=(3-i)*.027;
     const f=ease((t-delay)/(name==='cat' ? .28 : .84));
-    const receive=name==='blade'?ease(t/.26)*ease(((left ? .67 : .51)-t)/.23):0;
-    const grip=((.73+i*.052)*(1-f)+bends[i]*f)*(1-.78*receive);
+    const receive=casting?ease(t/.17)*ease(((left ? .78 : .61)-t)/.12):0;
+    const loose=((.73+i*.052)*(1-f)+bends[i]*f)*(1-.66*receive);
+    const grip=loose*(1-circle)+circle*[.012,.71,.83,.91][i];
     const spread=(i-1.5)*s*(.009+f*(open ? .089:['pat','stroke'].includes(name) ? .022:holding ? .046:.026));
     result['Finger'+i]=product(fan(spread),curl(grip*.85+.012));
     result['Middle'+i]=curl(grip*1.34+.045);
@@ -170,27 +181,37 @@ function pose(name,s,t){
   let wrist=[-s*87*(1-t)+t*x+s*(name==='blade'&&s<0?12:36)*k+clear,
     (651+3*s)*(1-t)+t*y+34*Math.sin(2*Math.PI*t),(222-29*s)*(1-t)+t*z+239*k];
   if(name==='cat'){
-    // Anatomical right cuff (screen left) lifts first, then stays open.
-    // The left palm reaches down, scoops and pulls up independently.
     wrist=pathAt(s<0?[
-      [0,87,648,251],[.12,28,522,343],[.27,-37,318,301],
-      [.41,-42,310,297],[.61,-49,314,314],[.73,-55,256,392],
-      [.87,-67,48,330],[1,-59,-167,255]
+      [0,87,648,251],[.12,16,477,374],[.24,76,160,515],
+      [.35,215,223,571],[.45,193,182,594],[.55,110,142,593],
+      [.65,34,84,581],[.74,-31,24,497],[.87,-75,-63,312],[1,-59,-167,255]
     ]:[
-      [0,-87,654,193],[.12,-62,504,364],[.245,-145,218,534],
-      [.355,-237,277,574],[.45,-226,262,579],[.60,-186,201,581],
-      [.73,-164,139,558],[.87,-204,8,531],[1,-221,-30,494]
+      [0,-87,654,193],[.12,27,443,356],[.26,99,271,416],
+      [.38,105,258,431],[.53,92,248,427],[.64,-8,195,490],
+      [.74,-108,133,570],[.87,-188,53,557],[1,-221,-30,494]
     ],t);
   }
   if(name==='blade'){
-    // The high hand catches the shaft off to the side. The lower hand
-    // sweeps in underneath, checks the pull, then eases across the waist.
+    // The casting wrist describes one orbit before the finger curls.
+    // Its endpoint leads directly into a reach through the centre.
+    const theta=2*Math.PI*ease((t-.2)/.30)-Math.PI/2;
+    const trace=[96+86*Math.cos(theta),102+78*Math.sin(theta),497];
+    wrist=s<0?pathAt([
+      [0,87,648,251],[.26,13,540,346],[.5,-68,421,395],
+      [.62,-40,422,434],[.76,109,398,464],[.88,-24,333,391],[1,x,y,z]
+    ],t):t<=.5?pathAt([
+      [0,-87,654,193],[.095,43,369,358],[.2,...trace],[.5,...trace]
+    ],t):pathAt([
+      [.50,96,24,497],[.59,120,-8,517],[.65,199,47,480],
+      [.78,29,149,517],[.89,93,51,413],[1,x,y,z]
+    ],t);
+  }
+  if(name==='stow'){
+    // Let the grip fall open on release without tracing the seal backwards.
     wrist=pathAt(s<0?[
-      [0,87,648,251],[.22,36,564,332],[.44,142,434,421],
-      [.63,117,345,423],[.83,44,322,335],[1,x,y,z]
+      [0,87,648,251],[.38,25,523,370],[.74,74,339,402],[1,x,y,z]
     ]:[
-      [0,-87,654,193],[.21,130,506,339],[.42,226,302,423],
-      [.62,141,115,428],[.81,66,52,367],[1,x,y,z]
+      [0,-87,654,193],[.37,101,351,380],[.64,154,173,436],[1,x,y,z]
     ],t);
   }
   const radial=unit(wrist),len=Math.min(A+B-2,Math.hypot(...wrist));
@@ -363,18 +384,20 @@ function arm(s){
     if(neutral.offset[name])node.translation=neutral.offset[name];
   }
   for(const clip of g.animations){
-    const poses=Array.from({length:samples+1},(_,i)=>pose(clip.name,s,i/samples));
-    const drapeKeys=poses.map((_,i)=>target(clip.name,s)?1-ease(i/samples/(clip.name==='cat' ? .32 : .55)):1);
-    const sampler=clip.samplers.push({input:timelines,output:accessor(drapeKeys,'SCALAR'),interpolation:'LINEAR'})-1;
+    const steps=clip.name==='blade'?120:samples;
+    const clock=steps===samples?timelines:accessor(Array.from({length:steps+1},(_,i)=>i/steps),'SCALAR',5126,true);
+    const poses=Array.from({length:steps+1},(_,i)=>pose(clip.name,s,i/steps));
+    const drapeKeys=poses.map((_,i)=>target(clip.name,s)?1-ease(i/steps/(clip.name==='cat' ? .32 : clip.name==='blade'&&s>0 ? .21 : .55)):1);
+    const sampler=clip.samplers.push({input:clock,output:accessor(drapeKeys,'SCALAR'),interpolation:'LINEAR'})-1;
     clip.channels.push({sampler,target:{path:'weights',node:meshNode}});
     for(const [key,node] of Object.entries(bones)){
       const rotations=poses.map(p=>quat(p[key]));
       for(let i=1;i<rotations.length;i++)if(dot(rotations[i],rotations[i-1])<0)rotations[i]=mul(rotations[i],-1);
-      const sampler=clip.samplers.push({input:timelines,output:accessor(rotations.flat(),'VEC4'),interpolation:'LINEAR'})-1;
+      const sampler=clip.samplers.push({input:clock,output:accessor(rotations.flat(),'VEC4'),interpolation:'LINEAR'})-1;
       clip.channels.push({sampler,target:{path:'rotation',node}});
       if(neutral.offset[key]){
         const output=accessor(poses.flatMap(p=>p.offset[key]),'VEC3');
-        const k=clip.samplers.push({input:timelines,output,interpolation:'LINEAR'})-1;
+        const k=clip.samplers.push({input:clock,output,interpolation:'LINEAR'})-1;
         clip.channels.push({sampler:k,target:{path:'translation',node}});
       }
     }

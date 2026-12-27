@@ -92,7 +92,7 @@ module.exports=async function ghostCoverage(){
     player.sample(0);
     const view=()=>[...uniform('scale'),...uniform('center')].join(',');
     const reference=view();
-    for(const t of [.18,.7,1.28,1.82,1.99,2.45,3.67,5.12,8.7,9.75,10.21]){
+    for(const t of [.18,.7,1.28,1.82,2.45,2.68,3.15,3.86,4.4,4.55,4.96,5.12,5.8,6.25,8.7,9.75,11.9,13.32]){
       player.sample(t,'Reap',t);
       if(view()!==reference)throw Error('Camera moved during Reap at '+t);
       result.lockedFrames++;
@@ -142,7 +142,7 @@ module.exports=async function ghostCoverage(){
   for(const o of [0,1]){
     select(o);
     checkStaging();
-    const fractions=[2.42,3.63,4.2,7.9,10.18].map(visibleFraction);
+    const fractions=[5,6.21,6.78,10.48,13.32].map(visibleFraction);
     result.visible.push(fractions);
     if(fractions[0]<.8||fractions[4]<.8||fractions.slice(1,4).some(v=>v<.025||v>.61))
       throw Error('Scythe shelter '+JSON.stringify(result.visible));

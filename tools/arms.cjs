@@ -99,30 +99,43 @@ function inspect(){
     for(const outfit of [0,1]){
       model.parameters.values[0]=outfit;
       let previous,angleAtCatch;
+      const orbit=[];
       for(let i=0;i<=Math.round(length*60);i++){
         frames++;
         const time=i/60,amount=gestureAmount(time,length,{onset,release,gesture});
         const scene=cast.prepare({time,action,elapsed:time,length,layers:[{name:action,amount,returning:time>length-release}]});
-        cast.lining();cast.underlay();cast.behind();cast.render();if(scene.kitten){cast.haunches();cast.paws()}
+        cast.lining();cast.underlay();cast.behind();cast.render();cast.handle();if(scene.kitten){cast.haunches();cast.paws()}
         const {arms,spirit:p}=scene,[l,r]=arms;
         const label=[action,outfit,i].join(' ');
         if(action==='Happy'&&time>=2&&time<=3.85){
           const k=scene.kitten;
           assert(k&&k.rise>=previous.rise&&k.rise-previous.rise<.011,label+' uneven emergence');
-          if(i===123)assert(Math.abs(r.fx-l.wx)<68&&r.fy>l.wy,label+' missed right sleeve');
+          if(i===123)assert(Math.abs(l.fx-(r.wx-110))<65&&l.fy>r.wy-25&&l.wx<r.wx-140,label+' missed right sleeve');
         }
         if(action==='Reap'){
           const w=scene.weapon;
+          if(w?.cast&&w.orbit>0&&w.orbit<1){
+            orbit.push([r.fx,r.fy]);
+            const [cx,cy]=w.seal;
+            assert(Math.abs(Math.hypot((r.fx-cx)/104,(r.fy-cy)/93)-1)<.001,label+' circle detached');
+          }
+          if(i===143){
+            const range=k=>Math.max(...orbit.map(p=>p[k]))-Math.min(...orbit.map(p=>p[k]));
+            assert(range(0)>172&&range(1)>164&&dist(orbit[0],orbit.at(-1))<35,label+' incomplete finger orbit');
+          }
           if(w?.caught===1){
             assert(dist([w.x,w.y],[r.gx,r.gy])<.001,label+' upper grip');
             assert(Math.abs((l.gx-w.x)*Math.cos(w.shaft)+(l.gy-w.y)*Math.sin(w.shaft))<.001,label+' lower grip');
           }
-          if(i===110){assert.equal(w.caught,1);angleAtCatch=w.shaft}
-          if(i===228)assert(w.shaft>angleAtCatch+.12,label+' no weight shift');
-          if(time<=2)assert(!p.behind&&!p.weight('surprised')&&!p.weight('fright'),label+' premature shock');
-          if(time>2.38&&time<2.62)assert(!p.behind&&p.weight('surprised')>.95,label+' missing shock');
-          if(time>3.22&&time<8.7)assert(p.behind&&p.weight('fright')>.99&&p.x<1010,label+' left cover');
-          if(time>10)assert(!p.behind,label+' stuck behind');
+          if(time<=2.45)assert(!w?.handle&&!w?.blade,label+' weapon before grasp');
+          if(w?.handle)assert(dist([w.x,w.y],[r.gx,r.gy])<.001,label+' flying shaft');
+          if(w?.blade)assert(w.handle>.45,label+' blade without shaft');
+          if(i===265){assert.equal(w.blade,1);assert.equal(w.caught,1);angleAtCatch=w.shaft}
+          if(i===383)assert(w.shaft>angleAtCatch+.12,label+' no weight shift');
+          if(time<=4.59)assert(!p.behind&&!p.weight('surprised')&&!p.weight('fright'),label+' premature shock');
+          if(time>4.96&&time<5.2)assert(!p.behind&&p.weight('surprised')>.95,label+' missing shock');
+          if(time>5.80&&time<11.06)assert(p.behind&&p.weight('fright')>.99&&p.x<1010,label+' left cover');
+          if(time>13)assert(!p.behind,label+' stuck behind');
         }
         if(action==='Pat'&&[144,245,340].includes(i)){
           // Separation across the metacarpals in the projected hand.
@@ -200,7 +213,8 @@ function inspectHandoffs(contact=false){
     if(from===to)continue;
     pairs++;
     const stroke={Moved:3.1,Grab:3.18,Butterfly:3.5,Pat:4,Fluster:4.65};
-    player.sample(contact?1.9:0,from,contact?stroke[from]||3.1:2.3);
+    const held={Happy:5.84,Reap:6.53};
+    player.sample(contact?1.9:0,from,contact?held[from]||stroke[from]||3.1:2.3);
     player.play(to);
     for(let i=0;i<=108;i++){
       frames++;

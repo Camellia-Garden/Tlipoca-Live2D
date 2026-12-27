@@ -72,7 +72,7 @@ export function loadArms(g){
           const outside=sign*arc*(.008+.031*(returning||0));
           const a=waveAngle+sway+flick+(i===0?outside:i===9?-.6*outside:0);
           q=product(q,[0,0,Math.sin(a),Math.cos(a)]);
-          if(gesture==='blade'&&i===0){
+          if((gesture==='blade'||gesture==='stow')&&i===0){
             // Transfer weight from the high hand to the lower palm. Move
             // the entire chain so the pole still meets both fingers.
             const lift=balance*(side ? .082 : -.053),turn=balance*(side ? -.008 : -.083);
@@ -283,19 +283,39 @@ export function armPainter(gl,rig){
         xy+=wrap*(vec2(21.,-28.)-.33*span);
       }
     }
+    // Keep both wrists clear of the fabric. Only the fingers which enter
+    // the opening can pass behind its front edge; no hand pixels are cut.
     if(pivot.x>600.&&material!=2.){
-      float reach=scoop*smoothstep(-.83,.08,tex.y);
-      xy-=axis.xy*reach*72.;v.z-=reach*(64.+axis.z*123.);
+      float gather=cradle*(1.-cradle)*smoothstep(-.78,.05,tex.y);
+      xy-=axis.xy*gather*165.;
+      v.z-=gather*330.;
     }
-    if(pivot.x<600.&&material!=2.){
-      float open=scoop*smoothstep(-.68,.03,tex.y);
-      v.z+=open*142.;
-      xy.y-=open*23.;
+    if(material!=2.&&scoop>0.){
+      float slide=scoop*smoothstep(-.82,.08,tex.y);
+      if(pivot.x<600.){
+        xy-=(axis.xy*43.+vec2(12.,2.))*slide;
+        v.z-=slide*(36.+axis.z*85.);
+      }else{
+        xy+=vec2(-78.,-17.)*slide;
+        v.z-=slide*69.;
+      }
     }
     xy=base.xy+xy*(5600./(5600.-v.z))+N.xy*stroke;
     cuffOffset=xy-opening;
+    if(pivot.x>600.&&material!=2.){
+      float front=cuffOffset.y+.00163*cuffOffset.x*cuffOffset.x;
+      float lip=smoothstep(-5.,6.,front)*(1.-smoothstep(68.,108.,front));
+      v.z+=scoop*smoothstep(-.45,.03,tex.y)*190.*lip*(1.-smoothstep(56.,115.,abs(cuffOffset.x)));
+    }
+    // Keep the open cuff ahead of the approaching cuff, without moving
+    // either projected outline or the skin. Prevent interleaved folds.
     if(pivot.x<600.&&material!=2.){
-      v.z+=scoop*smoothstep(-.72,.02,tex.y)*225.*(1.-smoothstep(56.,121.,cuffOffset.x))*smoothstep(-26.,1.,cuffOffset.y+.00163*cuffOffset.x*cuffOffset.x);
+      v.z*=1.-.43*scoop;
+    }
+    if(pivot.x<600.&&material==2.&&tex.y>1.5){
+      float edge=cuffOffset.y+.00163*cuffOffset.x*cuffOffset.x;
+      float inside=(1.-smoothstep(60.,98.,abs(cuffOffset.x)))*smoothstep(0.,8.,edge);
+      v.z-=scoop*inside*385.*smoothstep(1.94,2.19,tex.y);
     }
     v.z-=reaper*drape*228.;
     gl_Position=vec4((xy)*factor+vec2(-1.,1.),(150.-v.z+stroke*1.9)/1250.,1.);
@@ -365,16 +385,11 @@ export function armPainter(gl,rig){
     }else if(material==4.){
       col=mix(vec3(.64,.477,.52),vec3(.79,.157,.222),reaper);
     }
-    // A rolled, shaded opening on the near cuff. The reaching fingers
-    // disappear behind the same lip that next occludes the kitten.
-    if(scoop>0.){
-      vec2 dxy=cuffOffset+vec2(0.,40.);
-      float rim=length(dxy/vec2(108.,41.));
-      if(pivot.x<600.&&material!=2.){
-        float shadow=scoop*(1.-smoothstep(.75,1.09,rim));
-        col*=1.-shadow*(.62-.20*dxy.y/41.);
-      }
-      if(pivot.x>600.&&material==2.&&abs(cuffOffset.x)<83.&&cuffOffset.y+.00163*cuffOffset.x*cuffOffset.x>0.)discard;
+    if(scoop>0.&&pivot.x>600.&&material!=2.){
+      vec2 dxy=cuffOffset+vec2(0.,38.);
+      float rim=length(dxy/vec2(116.,41.));
+      float shadow=scoop*(1.-smoothstep(.68,1.07,rim));
+      col*=1.-shadow*(.49-.16*dxy.y/41.);
     }
     if(stroke>0.)col=ink;
     gl_FragColor=vec4(col,1.);
@@ -409,7 +424,8 @@ export function armPainter(gl,rig){
       gl.uniform3fv(u('laceLag'),r.cloth.lace);
       gl.uniform3fv(u('axis'),r.cloth.axis);
       const pet=index?scene.layers.reduce((v,c)=>v+(c.name==='Pat'?c.mix*c.amount**3:0),0):0;
-      gl.uniform1f(u('pet'),pet);
+      const magic=scene.layers.reduce((v,c)=>v+(c.name==='Reap'?c.mix*Math.min(1,c.amount/(index ? .17 : .61)):0),0);
+      gl.uniform1f(u('pet'),pet+magic*(index ? .82 : .52));
       gl.uniform1f(u('cradle'),scene.kitten?.nest||0);
       gl.uniform1f(u('drag'),r.drag);
       gl.uniform1f(u('drape'),r.drape);

@@ -59,8 +59,8 @@ function trajectory(layer,scene,body,head,home,reactions){
   const mood=gesture==='pat'?spiritEase((a-.68)/.32)*spiritEase((elapsed-1.9)/.48):spiritEase((a-.04)/.82);
   const settle=name==='Fluster'?spiritEase((elapsed-3.1)/1.45):0;
   const ramp=(start,span)=>spiritEase((elapsed-start)/span);
-  const recoil=ramp(2.03,.34),scared=ghost==='fright'?recoil*spiritEase(a/.63):0;
-  const hide=ghost==='fright'?ramp(2.67,.52)*spiritEase((a-.12)/.53):0;
+  const recoil=ramp(4.61,.34),scared=ghost==='fright'?recoil*spiritEase(a/.63):0;
+  const hide=ghost==='fright'?ramp(5.25,.52)*spiritEase((a-.21)/.53):0;
   const delight=ramp(4.42,.82)*(1-ramp(6.89,.82))+ramp(8.32,.82);
   const nod=ramp(1.22,.64)*(1-ramp(2.13,.7))+.72*ramp(4.18,.53)*(1-ramp(4.94,.71));
   const weight=k=>{
