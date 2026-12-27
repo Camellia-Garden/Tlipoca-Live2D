@@ -249,7 +249,10 @@ export function createCast(model,regions,reactions,emit,rig){
     const lip=scene.opening;
     // Hand off the load to the palm while the paws clear the far rim.
     const free=smooth((rise-.39)/.58);
-    const liftX=(sleeve.wx-110)*(1-free)+(hand.wx+181)*free;
+    // Turn the kitten toward the reaching palm as its chin clears
+    // the rim. Leave space for the raised fingers beside the eye.
+    const lean=41*smooth((rise-.15)/.32)*smooth((.89-rise)/.29);
+    const liftX=(sleeve.wx-110)*(1-free)+(hand.wx+181)*free-lean;
     const up=smooth((rise-.60)/.40);
     const reachY=(sleeve.wy+229-387*rise)*(1-up)+(hand.wy-40)*up;
     const liftY=(reachY+y+Math.hypot(reachY-y,43))*.5;

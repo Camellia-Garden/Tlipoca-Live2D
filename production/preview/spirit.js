@@ -6,7 +6,7 @@ export function spiritPose(scene,body,head,home,reactions){
   const rest=Math.max(0,1-cues.reduce((v,item)=>v+item.mix,0));
   const phases=cues.map(item=>[item.mix,trajectory(item,scene,body,head,home,reactions)]);
   if(rest>.000001)phases.push([rest,trajectory({},scene,body,head,home,reactions)]);
-  if(phases.length===1)return shelter(phases[0][1],body);
+  if(phases.length===1)return shelter(phases[0][1],body,scene);
   // Move a single silhouette along the blended trajectory. Releasing the
   // tail and grabbing it again never duplicates the ghost or its ribbon.
   const avg=get=>phases.reduce((v,[w,p])=>v+w*get(p),0);
@@ -30,22 +30,28 @@ export function spiritPose(scene,body,head,home,reactions){
   state.contact-=.14*state.hug*(1-state.hug);
   const centre=avg(p=>p.x),variance=avg(p=>(p.x-centre)**2);
   state.y+=Math.min(82,variance*.00029)*(1-state.perch);
-  return shelter(state,body);
+  return shelter(state,body,scene);
 }
 // Route behind the moving shoulder ONLY through open space to its right.
 // On a direct handoff the companion retraces that arc before the next catch.
-function shelter(p,body){
+function shelter(p,body,{arms,reaper}){
   const {hide,t}=p;
   const h=hide*spiritEase((p.blade-.59)/.41);
   p.behind=p.blade>.58&&hide>0;
   if(hide>0){
     const outside=hide*spiritEase(p.blade/.56);
-    const [x,y]=body.point(970,893);
-    const shake=(.73+.27*Math.sin(5*t))*(11*Math.sin(43*t)+5*Math.sin(57*t));
+    // Peek under the shaft, following the upper grip as the scythe rocks.
+    // The cape extends farther than the puff sleeve. Tuck the tail behind
+    // each silhouette, then lean out as the hand moves away to stow it.
+    const {gx,gy}=arms[1];
+    const tuck=spiritEase((1080-gy)/118),release=spiritEase((gx-864)/98);
+    const [x,y]=body.point((reaper?1051-15*tuck:999-13*tuck)+49*release,
+      reaper?1002-41*tuck:1039-63*tuck);
+    const shake=(.73+.27*Math.sin(5*t))*(7*Math.sin(43*t)+4*Math.sin(57*t));
     p.x+=(1214-p.x)*outside+(x-1214+shake)*h;
     p.y+=(925-p.y)*outside+(y-925+5*Math.sin(35*t))*h+72*Math.sin(Math.PI*h);
-    p.rotation+=h*(.22+.056*Math.sin(43*t))-.42*Math.sin(Math.PI*h);
-    p.tail[0]+=h*(64+15*Math.sin(31*t));
+    p.rotation+=h*(.5+.056*Math.sin(43*t))-.42*Math.sin(Math.PI*h);
+    p.tail[0]+=h*(-70+15*Math.sin(31*t));
     p.tail[1]-=h*105;
   }
   return p;
@@ -230,7 +236,7 @@ export function spiritSurface(){
     path('M0 -6 Q-22 -24 -39 -22 Q-47 -9 -36 12 Q-20 14 0 5 Q21 16 37 12 Q48 -5 39 -23 Q17 -24 0 -6Z','#f6d6d8','#bd9297',2.6);
     path('M-6 -7 Q0 -10 6 -6 L7 6 Q-1 10 -7 6Z','#f3bdc3','#bc878b',2.3);
     g.restore();
-    g.save();g.translate(-26+26*hug+32*grip+13*shy+74*fear,-35+6*hug+14*dozy+8*grip);
+    g.save();g.translate(-26+26*hug+32*grip+13*shy+77*fear,-35+6*hug+14*dozy+8*grip+7*fear);
     g.rotate(.04-.08*hug+.15*shy);
     if(puff||shy){
       g.globalAlpha=puff;
@@ -242,7 +248,7 @@ export function spiritSurface(){
     for(const dir of [-1,1])oval(dir*66,29,17,6,'#f6c7ce');
     g.globalAlpha=1;
     for(const d of [-1,1]){
-      g.save();g.translate((46-9*shy)*d,0);
+      g.save();g.translate((46-9*shy-14*fear)*d,0);
       const wink=d===1?blink:0;
       const curve=content+dozy+gloom+squint+wink+proud+fear;
       const radius=1-.86*curve-.8*surprise-.72*puff-.55*shy;
@@ -256,7 +262,7 @@ export function spiritSurface(){
       g.moveTo(0,-12-4*curve);g.quadraticCurveTo(1+curve*13-20*dozy,0,0,12+4*curve);
       g.strokeStyle=ink;g.lineWidth=Math.max(1,2*radiusX)*(1-.81*dizzy-.7*shine);
       g.stroke();g.restore();
-      g.save();g.translate(46*d,0);
+      g.save();g.translate((46-14*fear)*d,0);
       if(fear>0){
         g.save();g.globalAlpha=spiritEase((fear-.22)/.64);
         g.scale(-d,.34+.66*fear);

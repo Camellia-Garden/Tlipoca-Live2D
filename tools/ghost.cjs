@@ -75,9 +75,25 @@ module.exports=async function ghostCoverage(){
     try{draw()}finally{gl.texImage2D=upload;gl.drawArrays=arrays}
     if(!omitted)throw Error('Missing spirit quad');
     const bg=pixels();
+    const differs=k=>Math.abs(real[k]-bg[k])+Math.abs(real[k+1]-bg[k+1])+
+      Math.abs(real[k+2]-bg[k+2])+Math.abs(real[k+3]-bg[k+3])>24;
     let changed=0;
-    for(let k=0;k<real.length;k+=4){
-      if(Math.abs(real[k]-bg[k])+Math.abs(real[k+1]-bg[k+1])+Math.abs(real[k+2]-bg[k+2])+Math.abs(real[k+3]-bg[k+3])>24)changed++;
+    for(let k=0;k<real.length;k+=4)if(differs(k))changed++;
+    if(p.behind){
+      // Overall exposure alone cannot tell whether the shaft crosses an
+      // eye. Probe both squeezed lids and the quivering mouth separately.
+      const cx=w/2+(p.x-info.CanvasOriginX)*s,cy=(info.CanvasHeight-18-p.y)*s;
+      const cos=Math.cos(p.rotation),sin=Math.sin(p.rotation);
+      for(const [x,y] of [[19,-29],[83,-27],[50,-2]]){
+        let seen=0,n=0;
+        for(let i=-12;i<=12;i+=3)for(let j=-9;j<=9;j+=3){
+          const a=(x+i)*p.sx,b=(y+j)*p.sy;
+          const X=Math.floor(cx+(a*cos-b*sin)*s),Y=Math.floor(cy-(a*sin+b*cos)*s);
+          if(differs((X+w*Y)*4))seen++;
+          n++;
+        }
+        if(seen<n*.8)throw Error('Hidden spirit face '+[t,x,y,seen,n]);
+      }
     }
     const alpha=surface(p).getContext('2d').getImageData(0,0,480,640).data;
     let area=0;
@@ -142,9 +158,9 @@ module.exports=async function ghostCoverage(){
   for(const o of [0,1]){
     select(o);
     checkStaging();
-    const fractions=[5,6.21,6.78,10.48,13.32].map(visibleFraction);
+    const fractions=[5,5.81,6.21,6.78,7.63,8.42,9.37,10.48,11.68,11.9,13.32].map(visibleFraction);
     result.visible.push(fractions);
-    if(fractions[0]<.8||fractions[4]<.8||fractions.slice(1,4).some(v=>v<.025||v>.61))
+    if(fractions[0]<.8||fractions.at(-1)<.8||fractions.slice(1,-1).some(v=>v<.33||v>.61))
       throw Error('Scythe shelter '+JSON.stringify(result.visible));
     for(const [id,t,k] of [['Happy',3.41,'shine'],['Happy',5.54,'content'],['Vow',2,'pledge'],['Vow',2,'content']]){
       player.sample(t,id,t);

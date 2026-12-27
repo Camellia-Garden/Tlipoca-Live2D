@@ -6,11 +6,11 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {build,output}=require('../production/preview/build-offline.cjs');
 // Optional paired comparison. Supply an offline page built at the previous revision.
-const compare=process.env.TLIPOCA_V16_HTML;
+const compare=process.env.TLIPOCA_V17_HTML;
 // Optional slow-motion hand detail from two identical, fixed camera crops.
 const detail=process.argv.includes('--detail');
-if(detail&&!compare)throw Error('--detail requires TLIPOCA_V16_HTML');
-const file=path.join(__dirname,'../production/preview',detail?'Wrists-v16-v17.mp4':compare?'Gestures-v16-v17.mp4':'Tlipoca-v17.mp4');
+if(detail&&!compare)throw Error('--detail requires TLIPOCA_V17_HTML');
+const file=path.join(__dirname,'../production/preview',detail?'Wrists-v17-v18.mp4':compare?'Gestures-v17-v18.mp4':'Tlipoca-v18.mp4');
 async function record(){
   build();
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
@@ -73,7 +73,7 @@ async function record(){
       const total=counts.reduce((sum,n)=>sum+n,0);
       let frame=0;
       for(const [pair,id] of panels.entries())for(let n=0;n<counts[pair];n++,frame++){
-        const at=detail?(pair ? .6 : .8)+n/120:n/60,t=detail?at:frame/60;
+        const at=detail?(pair ? 1.3 : .8)+n/120:n/60,t=detail?at:frame/60;
         ctx.fillStyle=bg;ctx.fillRect(0,0,1080,800);
         ctx.fillStyle='#24222b';ctx.fillRect(0,720,1080,80);
         p.values[mode]=Number(!before&&id==='Reap');
@@ -97,13 +97,13 @@ async function record(){
             ctx.save();ctx.beginPath();ctx.rect(i*540,0,540,720);ctx.clip();
             if(detail){
               const unit=c.width/1402;
-              const [x,y,w]=pair?[642,464,704]:[244,490,886];
+              const [x,y,w]=pair?[110,865,693]:[244,490,886];
               ctx.drawImage(c,x*unit,y*unit,w*unit,w*unit*4/3,540*i,0,540,720);
             }else ctx.drawImage(c,540*i,0,540,720);
             ctx.restore();
             ctx.textAlign='center';ctx.textBaseline='middle';
             ctx.font='600 27px Microsoft YaHei';ctx.fillStyle=i?'#ffced1':'#e1dde4';
-            ctx.fillText((i?'v17':'v16')+'   /   '+(id==='Hold'?'连续换动作':view.tlipoca.reactions[key].label)+(detail?'   ·   0.5×':''),270+i*540,760);
+            ctx.fillText((i?'v18':'v17')+'   /   '+(id==='Hold'?'连续换动作':view.tlipoca.reactions[key].label)+(detail?'   ·   0.5×':''),270+i*540,760);
             return;
           }
           p.values[outfit]=i;

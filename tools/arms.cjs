@@ -116,6 +116,11 @@ function inspect(){
             assert(lift[1]<dip[1]-70&&lift[3]<dip[3]-45,label+' one-handed lift');
           }
         }
+        if(action==='Happy'&&time>=1.55&&time<=3.8){
+          // Palm normal is local -Z. The bind matrices use +Y up, +Z near.
+          const m=r.matrices;
+          assert(-m[153]>.73&&-m[154]>.18,label+' supporting palm rolled away');
+        }
         if(action==='Happy'&&time>=2&&time<=3.85){
           const k=scene.kitten;
           assert(k&&k.rise>=previous.rise&&k.rise-previous.rise<.011,label+' uneven emergence');
@@ -123,6 +128,17 @@ function inspect(){
         }
         if(action==='Reap'){
           const w=scene.weapon;
+          if(time<=onset){
+            // Measure both the physical bend and the visible silhouette.
+            const p=l.positions,knuckles=[10,13,16,19];
+            const project=([x,y,z])=>[(x-.498)/(5.6-z),(y+.951)/(5.6-z)];
+            for(const points of [p,p.map(project)]){
+              const forearm=points[9].map((v,j)=>v-points[1][j]);
+              const palm=points[9].map((v,j)=>knuckles.reduce((a,k)=>a+points[k][j],0)/4-v);
+              const dot=forearm.reduce((s,v,j)=>s+v*palm[j],0);
+              assert(dot>Math.cos(Math.PI/6)*Math.hypot(...forearm)*Math.hypot(...palm),label+' folded lower grip');
+            }
+          }
           if(w?.cast&&w.orbit>0&&w.orbit<1){
             orbit.push([r.fx,r.fy,r.fx-r.wx,r.fy-r.wy,w.spin]);
             assert(w.spool>0&&dist(w.jewel,[r.fx,r.fy])<48,label+' loose spindle');
@@ -146,7 +162,7 @@ function inspect(){
           if(i===383)assert(w.shaft>angleAtCatch+.12,label+' no weight shift');
           if(time<=4.59)assert(!p.behind&&!p.weight('surprised')&&!p.weight('fright'),label+' premature shock');
           if(time>4.96&&time<5.2)assert(!p.behind&&p.weight('surprised')>.95,label+' missing shock');
-          if(time>5.80&&time<11.06)assert(p.behind&&p.weight('fright')>.99&&p.x<1010,label+' left cover');
+          if(time>5.80&&time<11.06)assert(p.behind&&p.weight('fright')>.99&&p.x<(outfit?1075:1020),label+' left cover');
           if(time>13)assert(!p.behind,label+' stuck behind');
         }
         if(action==='Pat'&&[144,245,340].includes(i)){

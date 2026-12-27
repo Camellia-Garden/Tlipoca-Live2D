@@ -19,7 +19,7 @@ precision highp float;
 varying vec2 st,art;
 uniform sampler2D atlas;
 uniform float opacity,part,contactLine;
-uniform vec4 sleeveLip,summon;
+uniform vec4 sleeveLip,summon,haunches;
 uniform vec2 gaze;
 uniform vec4 expression; // lash drop, inner slope, shadow, smiling arc
 uniform vec4 emotion; // sulky, shy, bright, teary
@@ -357,7 +357,16 @@ void main(){
     vec2 offset=(art-sleeveLip.xy)*sleeveLip.z;
     float rim=.00163*min(15625.,offset.x*offset.x)+2.*sin(.073*offset.x);
     if(-offset.y+rim>sleeveLip.w)discard;
-    vec4 prop=texture2D(atlas,st);
+    // The narrow tip turns up behind the haunches as they clear the
+    // cuff. Keep the whole paw above it, including the lower contour.
+    vec2 sampleAt=st;
+    if(haunches.w>0.){
+      vec2 local=st*4096.-haunches.xy;
+      float root=346.-18.*smoothstep(109.,149.,local.x);
+      sampleAt.y+=.34*pow(max(local.y-root,0.),2.)/4096.;
+      if(sampleAt.y*4096.>haunches.y+haunches.w-2.)discard;
+    }
+    vec4 prop=texture2D(atlas,sampleAt);
     if(prop.a<.025)discard;
     gl_FragColor=vec4(prop.rgb*prop.a,prop.a)*opacity;
     return;
@@ -699,14 +708,13 @@ async function start(){
       // The forepaws drape over the near edge as soon as the chin clears it.
       const {lip:[x,y],rise}=scene.kitten;
       const depth=(front?98*rise**3:58*rise**4)+760*rise**12;
-      if(!front){
-        const z=686-305*scene.kitten.nest;
-        const d=.5+.5*(150-z)/1250;
-        gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.depthRange(d,d);gl.depthMask(false);
-      }
+      gl.uniform4fv(u('haunches'),front?[0,0,0,0]:regions.kittenBody);
+      const z=front?761:697-316*scene.kitten.nest;
+      const d=.5+.5*(150-z)/1250;
+      gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.depthRange(d,d);
       gl.uniform4f(u('sleeveLip'),(x-ci.CanvasOriginX)/units,(ci.CanvasOriginY-y)/units,units,depth);
       drawingCat=true;attachments(paint);drawingCat=false;
-      if(!front){gl.depthRange(0,1);gl.depthMask(true)}
+      gl.depthRange(0,1);
     }
     function frontCloth(i,kind){
       const b=meshes[i];

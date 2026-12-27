@@ -1,8 +1,8 @@
 // Run against an existing offline build. Override sample times in seconds, e.g.
 // node tools/prop-audit.cjs --happy=1.8,2,2.2 --reap=1,1.5,2 --switch=.3,.7,1.1
 // Compare the same poses at 60 Hz with a previous build:
-// node tools/prop-audit.cjs --html=reports/runtime-v17/v16.html --tag=v16 --baseline --stride=1
-// node tools/prop-audit.cjs --tag=v17 --stride=1
+// node tools/prop-audit.cjs --html=reports/runtime-v18/v17.html --tag=v17 --baseline --stride=1
+// node tools/prop-audit.cjs --tag=v18 --stride=1
 const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -16,7 +16,7 @@ const {values}=parseArgs({options:{
 if(!/^[\w-]*$/.test(values.tag))throw Error('Invalid tag');
 const stride=Number(values.stride);
 if(!Number.isInteger(stride)||stride<1)throw Error('Expected a positive pixel sampling interval in frames');
-const out=path.resolve(__dirname,'../reports/runtime-v17');
+const out=path.resolve(__dirname,'../reports/runtime-v18');
 const file=name=>path.join(out,'prop-'+(values.tag?values.tag+'-':'')+name);
 const schedule={
   Happy:[1.2,1.55,1.72,1.88,2.04,2.22,2.41,2.58,2.76,2.94,3.1,3.24,3.4,3.58,3.76,3.92,4.12,4.33,4.58,5.53],
@@ -311,6 +311,8 @@ async function main(){
             throw Error('Lost hand during pickup '+name+' '+t);
           if(name.endsWith('Happy')&&t>=1.55&&t<=4.5&&
             (row.arms[1].bend>45||row.parts?.[1].wrist<35))throw Error('Folded or hidden supporting wrist '+name+' '+t);
+          if(name.endsWith('Happy')&&t>=4.1&&t<=4.4&&row.parts?.[1].wrist<95)
+            throw Error('Narrow wrist during inward roll '+name+' '+t);
           if(name.endsWith('Reap')&&row.summon){
             const [orbit,handle,blade]=row.summon;
             if(orbit>0&&orbit<1&&row.parts){

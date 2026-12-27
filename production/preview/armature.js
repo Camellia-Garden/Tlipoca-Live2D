@@ -43,7 +43,7 @@ export function loadArms(g){
     const pet=tracksAt.reduce((v,p)=>v+(['pat','stroke'].includes(p.gesture)?p.mix*p.u:0),0);
     const cat=tracksAt.reduce((v,p)=>v+(p.gesture==='cat'?p.mix*p.u:0),0);
     const cover=tracksAt.reduce((v,p)=>v+(p.gesture==='shelter'?p.mix*p.u:0),0);
-    const arcOut=side===0?-.216*chest*lift-.36*cover*(pole+cat*(1-cat)):(.34*chest+.23*pole+.24*pet+.18*cat)*lowering**3+.49*cat*lowering**2;
+    const arcOut=side===0?-.216*chest*lift-.36*cover*pole-.60*cover*cat*(1-cat):(.34*chest+.23*pole+.24*pet+.18*cat)*lowering**3+.49*cat*lowering**2;
     const turn=side===0?[0,Math.sin(arcOut),0,Math.cos(arcOut)]:[0,0,Math.sin(arcOut),Math.cos(arcOut)];
     const swing=Math.sin(2.31*time+side*.47)+.37*Math.sin(3.76*time-.6);
     for(const {node,rotation,translation,index:i} of bones){
@@ -181,7 +181,7 @@ export function armPainter(gl,rig){
   uniform vec4 base;
   uniform vec2 factor;
   uniform vec2 pivot;
-  uniform float stroke,pet,cradle,scoop,casting,bridge;
+  uniform float stroke,pet,cradle,scoop,casting,bridge,support;
   uniform vec2 opening;
   varying vec2 cuffOffset;
   varying vec3 N;
@@ -266,6 +266,12 @@ export function armPainter(gl,rig){
       shift+=flutter*tip*(.55+.25*low+.17*flutterPhase);
       shift+=foldLag*.19*smoothstep(-1.69,-1.03,tex.y)*(1.-cuff)*loose;
       shift+=axis*(dot(flutter,radial)/185.)*tip*flutterPhase;
+      // Tuck the stitching under the pleats when the arm folds. The
+      // exposed scallops retain their full width and cloth response.
+      if(material==1.){
+        float tuck=pivot.x>600.?scoop:max(scoop,casting);
+        shift-=radial*.24*tuck*(1.-smoothstep(-.105,-.024,tex.y));
+      }
       float roll=dot(swing,radial)/140.;
       shift-=axis*roll*pull*.34;
       shift.y+=cuff*pull*(.22*swing.y+5.*pleat)*(1.+low);
@@ -309,10 +315,14 @@ export function armPainter(gl,rig){
         v.z+=wrap*44.;
       }else{
         xy+=wrap*(vec2(21.,-28.)-.33*span);
+        // Let the far sleeve slide towards the elbow while the kitten
+        // settles on the left palm. Ease it closed at the cheek.
+        float slide=4.*wrap*(1.-cradle);
+        xy-=axis.xy*slide*57.;
+        v.z-=slide*105.;
       }
     }
-    // Keep both wrists clear of the fabric. Only the fingers which enter
-    // the opening can pass behind its front edge; no hand pixels are cut.
+    // Ease the bells apart as the two hands transfer the load.
     if(pivot.x>600.&&material!=2.){
       float gather=cradle*(1.-cradle)*smoothstep(-.78,.05,tex.y);
       xy-=axis.xy*gather*165.;
@@ -324,7 +334,7 @@ export function armPainter(gl,rig){
         xy-=(axis.xy*43.+vec2(12.,2.))*slide;
         v.z-=slide*(36.+axis.z*85.);
       }else{
-        xy+=vec2(-78.,-17.)*slide;
+        xy+=vec2(-78.,-16.)*slide;
         v.z-=slide*69.;
       }
     }
@@ -340,10 +350,10 @@ export function armPainter(gl,rig){
     if(pivot.x<600.&&material!=2.){
       v.z*=1.-.43*scoop;
     }
-    if(pivot.x<600.&&material==2.&&tex.y>1.5){
-      float edge=cuffOffset.y+.00163*cuffOffset.x*cuffOffset.x;
-      float inside=(1.-smoothstep(60.,98.,abs(cuffOffset.x)))*smoothstep(0.,8.,edge);
-      v.z-=scoop*inside*385.*smoothstep(1.94,2.19,tex.y);
+    if(pivot.x>600.&&material==2.){
+      // Keep the cupped hand on the near side of the opening as the
+      // kitten emerges behind it. Fall off before the buried forearm.
+      v.z+=support*389.*smoothstep(-.65,.0,tex.y);
     }
     v.z-=reaper*drape*228.;
     gl_Position=vec4((xy)*factor+vec2(-1.,1.),(150.-v.z+stroke*1.9)/1250.,1.);
@@ -387,6 +397,14 @@ export function armPainter(gl,rig){
       col=mix(vec3(1.,.826,.843),vec3(.68,.115,.185),reaper)*(.86+.105*(1.-silk)+.055*core);
       ink=mix(vec3(.56,.34,.37),vec3(.13,.058,.083),reaper);
     }else if(material==2.){
+      // Use the same curved near lip as the emerging ears. Testing a
+      // fragment keeps the opening smooth across several finger joints.
+      if(pivot.x<600.&&scoop>0.){
+        float x=cuffOffset.x;
+        float edge=cuffOffset.y+.00163*min(15625.,x*x)+2.*sin(.073*x);
+        float inset=165.*(1.-scoop)+.014*pow(max(abs(x)-22.,0.),2.);
+        if(edge>inset&&abs(x)<132.)discard;
+      }
       // Soft skin shadow, a short flex crease and a faint nail bed.
       float palm=1.-smoothstep(.0,.44,sin(a));
       float t=uv.y-2.;
@@ -451,6 +469,9 @@ export function armPainter(gl,rig){
     gl.useProgram(program);
     gl.uniform1f(u('reaper'),+scene.reaper);
     gl.uniform1f(u('scoop'),scene.scoop);
+    const release=Math.min(1,Math.max(0,(scene.pickup-.767)/.105));
+    const support=Math.min(1,scene.pickup/.26)*(1-release*release*(3-2*release));
+    gl.uniform1f(u('support'),support);
     gl.uniform2f(u('opening'),scene.opening[0]-origin[0],scene.opening[1]-origin[1]);
     gl.uniform2f(u('factor'),2*scale/gl.drawingBufferWidth,-2*scale/gl.drawingBufferHeight);
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);
@@ -465,10 +486,12 @@ export function armPainter(gl,rig){
       const magic=scene.layers.reduce((v,c)=>v+(c.name==='Reap'?c.mix*Math.min(1,c.amount/(index ? .17 : .61)):0),0);
       const open=scene.layers.reduce((v,c)=>v+(c.name==='Reap'?c.mix*
         Math.min(1,Math.max(0,(c.amount-.045)/.13))*(1-.53*Math.min(1,Math.max(0,(c.amount-.58)/.24))):0),0);
-      const cat=index ? scene.scoop : 0;
+      // Keep the curved wrist section through the inward roll. The palm
+      // leaves the near depth layer before the cuff covers the wrist.
+      const cat=index ? Math.min(1,scene.pickup/.16,(1-scene.pickup)/.058) : 0;
       gl.uniform1f(u('bridge'),Math.min(1,magic+cat));
-      gl.uniform1f(u('casting'),index?open:.35*magic);
-      gl.uniform1f(u('pet'),pet+magic*(index ? .82 : .52));
+      gl.uniform1f(u('casting'),index?open:.48*magic);
+      gl.uniform1f(u('pet'),pet+magic*(index ? .82 : .53));
       gl.uniform1f(u('cradle'),scene.kitten?.nest||0);
       gl.uniform1f(u('drag'),r.drag);
       gl.uniform1f(u('drape'),r.drape);
