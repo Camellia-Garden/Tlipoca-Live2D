@@ -34,8 +34,8 @@ async function gallery(){
     });
     fs.writeFileSync(path.join(dir,'Actions.png'),Buffer.from(closeups,'base64'));
     for(const [name,action,times] of [
-      ['Scythe','Reap',[1.93,2.62,3.39,4.4,5.03]],
-      ['Kitten','Happy',[1.96,2.57,3.05,3.78,5.72]]
+      ['Scythe','Reap',[1.34,2.44,2.95,3.24,5.03]],
+      ['Kitten','Happy',[1.5,2.16,2.64,3.46,5.72]]
     ]){
       const strip=await page.evaluate(({action,times})=>{
         const {player}=tlipoca,c=document.querySelector('canvas');

@@ -162,7 +162,141 @@ vec4 changingEye(){
   float blend=mix(smoothstep(.22,.36,phase),smoothstep(.075,.30,phase),lower);
   return vec4(mix(orig.rgb,c.rgb,blend),base.a);
 }
+// The spindle sits under the index finger. Its shoulders and red inlay
+// echo the diamonds of the full scythe. Coordinates are in portrait units.
+vec4 spindle(vec2 p,float turn){
+  float speed=4.*turn*(1.-turn);
+  float r=length(p),y=abs(p.y),x=abs(p.x);
+  float metal=1.-smoothstep(0.,1.4,max(x-4.2,y-91.));
+  float cusp=abs(y-89.);
+  float facet=x+.47*cusp;
+  float tip=1.-smoothstep(12.,13.5,facet);
+  float mount=1.-smoothstep(7.,9.,x+abs(y-59.)*.77);
+  float silver=1.-smoothstep(.1,1.8,abs(x-2.3));
+  vec3 color=mix(vec3(.075,.036,.072),vec3(.68,.46,.51),silver*.8);
+  color=mix(color,vec3(.17,.09,.12),max(mount,tip));
+  color=mix(color,mix(vec3(.70,.0,.08),vec3(1.,.23,.28),step(0.,p.x)),1.-smoothstep(8.,9.,facet));
+  color=mix(color,vec3(1.,.84,.70),1.-smoothstep(.1,1.8,abs(facet-9.)));
+  color=mix(color,vec3(1.,.57,.50),mount*step(1.,p.x));
+  float coverage=max(max(metal,mount),tip);
+  float arc=mod(atan(p.x,p.y)+6.2831853,3.14159265);
+  float tail=(1.-smoothstep(0.,2.75,arc))*speed;
+  float trail=abs(r-90.+arc*4.);
+  float gleam=(1.-smoothstep(.2,3.8,trail))*tail;
+  float wake=exp(-trail*.165)*tail;
+  float star=abs(p.x)*abs(y-89.);
+  float spark=(1.-smoothstep(1.,26.,star))*(1.-smoothstep(8.,29.,length(vec2(p.x,cusp))));
+  float light=exp(-length(vec2(x,cusp))*.068);
+  vec3 halo=mix(vec3(.86,.02,.15),vec3(1.,.64,.57),gleam);
+  color=mix(halo,color,coverage);
+  color=mix(color,vec3(1.,.98,.89),min(1.,spark+.29*light));
+  return vec4(color,max(coverage,min(1.,wake*.71+gleam+light*.72+spark)));
+}
+// Two brush strokes follow the wrist snap. The bright edges break into
+// sparks on the outside of the turn, leaving a clear centre for the hand.
+vec4 snap(vec2 p,float t){
+  float radius=length(p),angle=atan(p.y,p.x);
+  float a=mod(angle-6.8*t+14.6,3.14159265);
+  float tail=1.-smoothstep(.08,2.9,a);
+  float d=radius-(86.+205.*t-22.*a+13.*sin(angle*3.-4.*t));
+  float w=tail*(.58+.42*sin(a*2.4));
+  float ink=1.-smoothstep(0.,2.5,abs(d+6.)-19.*w);
+  float fire=1.-smoothstep(0.,2.,abs(d-3.)-9.*w);
+  float thread=1.-smoothstep(.1,2.,abs(d-32.-7.*sin(angle*4.+t*6.)));
+  float hot=1.-smoothstep(0.,2.8,abs(d-5.));
+  vec3 color=mix(vec3(.17,.025,.075),vec3(1.,.09,.23),fire);
+  color=mix(color,vec3(1.,.89,.69),max(thread,hot));
+  float alpha=max(.95*ink,max(fire,thread*.85));
+  return vec4(color,max(alpha,.43*exp(-.064*abs(d)))*tail);
+}
+// A curved wave runs along the cutting edge in the blade's own frame.
+// Fragments use fixed angular sectors so the same pieces travel outwards
+// from frame to frame, including when the player is seeking or paused.
+vec4 wake(vec2 pixel,float growth,float t){
+  vec2 p=(pixel-vec2(612.,1458.))*vec2(1.,-1.);
+  float a=atan(p.y,p.x),r=length(p);
+  float sweep=.51+1.89*smoothstep(.30,1.,growth)+.24*smoothstep(.87,.99,t);
+  float behind=sweep-a;
+  float edge=smoothstep(.48,.88,a)*(1.-smoothstep(2.17,2.43,a));
+  float fade=smoothstep(-.15,.03,behind)*(1.-smoothstep(.18,1.52,behind))*edge;
+  float radius=1450.-306.*(1.-smoothstep(.70,1.39,a));
+  // A second, thinner edge peels away inside the blade. It stays
+  // behind the portrait, even as the outer edge leaves a narrow screen.
+  float inner=r-(radius-185.-145.*smoothstep(.76,1.46,a)-138.*behind);
+  float h=r-radius-63.-100.*behind;
+  float d=h-14.*sin(a*9.+8.*t)-9.*cos(a*25.+t*33.);
+  float power=smoothstep(-.13,.09,behind)*(1.-smoothstep(.15,1.,behind));
+  float fill=1.-smoothstep(-2.,3.,abs(d)-36.*power);
+  float black=1.-smoothstep(0.,3.,abs(h+27.)-61.*power);
+  float fine=1.-smoothstep(1.,4.7,abs(h-74.-18.*sin(9.*a+t*22.)));
+  float crest=1.-smoothstep(1.,7.,abs(d-18.*power));
+  vec3 color=mix(vec3(.13,.012,.057),vec3(.95,.044,.155),fill);
+  color=mix(color,vec3(1.,.79,.54),max(fine,crest));
+  float alpha=max(max(black*.93,fill),max(fine,crest))*fade;
+  float glow=exp(-abs(h)*.013)*fade*.59;
+  color=mix(vec3(1.,.084,.16),color,min(1.,alpha*2.));
+  alpha=max(glow,alpha);
+  float echo=abs(inner-13.*sin(7.*a-21.*t));
+  float streak=1.-smoothstep(.0,4.,echo-13.*power);
+  float filament=1.-smoothstep(.3,3.8,abs(inner+41.+29.*cos(a*7.+10.*t)));
+  float innerWave=fade*max(.70*exp(-echo*.023),max(streak,filament));
+  float gleamEdge=max(filament,1.-smoothstep(0.,5.,echo));
+  color=mix(color,mix(vec3(.96,.018,.13),vec3(1.,.83,.65),gleamEdge),min(1.,innerWave/(alpha+.001)));
+  alpha=max(alpha,innerWave);
+  for(int i=0;i<4;i++){
+    float n=float(i);
+    float stepAngle=34.+7.*n;
+    float sector=(a+.15*n+.49*t)*stepAngle;
+    float k=fract(sin(floor(sector)*31.7+n*3.67)*857.13);
+    float scatter=i==0?(r-radius)-(k*152.+110.*behind):
+      inner+(k-.45)*246.+(n-2.)*102.;
+    float s=(fract(sector)-.5)*1400./stepAngle;
+    vec2 v=vec2(s,scatter);
+    float size=(.36+k)*(.6+.4*power);
+    float gap=abs(v.x-.26*v.y)+abs(v.y)*.42;
+    float chip=(1.-smoothstep(-.5,1.8,gap-(12.-n*1.65)*size))*fade;
+    float star=(1.-smoothstep(.0,18.,abs(s*scatter)))*(1.-smoothstep(2.,18.,length(v)))*step(.72,k)*fade;
+    vec3 ink=mix(vec3(.10,.025,.067),vec3(1.,.09,.22),step(.4,k));
+    color=mix(color,ink,chip);
+    color=mix(color,vec3(1.,.91,.72),star);
+    alpha=max(alpha,max(chip,star));
+  }
+  // The first ribbon climbs straight out of the grip and breaks at
+  // the socket. Only then can the energy run along the crescent.
+  float release=smoothstep(.285,.43,growth);
+  alpha*=release;
+  vec2 g=pixel-vec2(1095.,1168.);
+  vec2 up=vec2(.65714,-.75377);
+  float along=dot(g,up),side=dot(g,vec2(-up.y,up.x));
+  float tip=45.+633.*smoothstep(.591,.741,t);
+  float segment=smoothstep(-5.,30.,along)*(1.-smoothstep(tip-44.,tip+27.,along));
+  float winding=.014*along-31.*t;
+  float wide=18.+57.*smoothstep(0.,380.,along);
+  float strand=abs(side-wide*sin(winding));
+  float ribbon=1.-smoothstep(.0,3.,strand-(10.+8.*cos(winding)));
+  float vein=1.-smoothstep(.4,3.7,abs(side+wide*.81*sin(winding+.62)));
+  float haze=exp(-abs(side)*.026)*.74;
+  float powerUp=segment*(1.-smoothstep(.30,.59,growth));
+  float head=length(vec2(side,(along-tip)*.95));
+  float flash=exp(-head*.012)*(1.-smoothstep(.32,.51,growth));
+  float rays=(1.-smoothstep(2.,153.,abs(side)*abs(along-tip)))*(1.-smoothstep(35.,148.,head))*
+    (1.-smoothstep(.31,.50,growth));
+  float gleam=max(flash,rays);
+  float energy=max(powerUp*max(haze,max(ribbon,vein)),gleam);
+  float core=max(max(vein,1.-smoothstep(.4,4.,strand)),max(rays,flash*1.3));
+  vec3 ruby=mix(vec3(.93,.008,.127),vec3(1.,.88,.64),min(1.,core));
+  return vec4(mix(color,ruby,min(1.,energy/(alpha+.001))),max(alpha,energy));
+}
 void main(){
+  if(part== -11.||part== -12.||part== -13.){
+    vec4 effect;
+    if(part== -11.)effect=spindle((st-.5)*302.,summon.x);
+    else if(part== -12.)effect=snap((st-.5)*716.,summon.x);
+    else effect=wake(st*vec2(2380.,1850.)-vec2(300.,470.),summon.x,summon.y);
+    float alpha=effect.a*opacity;
+    gl_FragColor=vec4(effect.rgb*alpha,alpha);
+    return;
+  }
   if(part== -8.){
     // The index leaves a fine scarlet line. The four diamond marks echo
     // the inlay on the blade and light up only after the fingertip passes.
@@ -207,7 +341,7 @@ void main(){
     float dist=length((art-summon.xy)*summon.z);
     float rim=148.+summon.w*1480.-dist;
     vec4 blade=texture2D(atlas,st);
-    float light=1.-smoothstep(0.,95.,rim);
+    float light=1.-smoothstep(0.,145.,rim);
     vec3 col=mix(blade.rgb,vec3(1.,.055,.19),light);
     col=mix(col,vec3(1.,.91,.74),1.-smoothstep(.0,21.,rim));
     float alpha=blade.a*smoothstep(-2.,4.,rim)*opacity;
@@ -480,6 +614,13 @@ async function start(){
       gl.bindTexture(gl.TEXTURE_2D,spiritTexture);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,spiritImage(scene.spirit));
       if(behind)attachments(spirit);
+      const weapon=scene.weapon;
+      if(weapon?.sweep>0){
+        const {grip:[x,y],shaft,tilt,sweep,blade,phase}=weapon;
+        setQuad(batch);gl.uniform1f(part,-13);
+        gl.uniform4f(u('summon'),blade,phase,0,0);
+        quadDraw([0,0,4096,4096],x,y,2380*.94,1850*.94,tilt+shaft-.717,1395/2380,1638/1850,sweep);
+      }
       attachments(cast.behind);
       attachments(cast.lining);
       const order=model.getRenderOrders();
@@ -510,9 +651,20 @@ async function start(){
       if(scene.weapon?.cast>0){
         const {seal:[x,y],cast,orbit,close}=scene.weapon;
         const size=1-.36*close;
-        gl.uniform1f(part,-8);gl.uniform1f(opacity,cast);
+        gl.uniform1f(part,-8);
         gl.uniform4f(u('summon'),orbit,0,0,0);
-        quadDraw([0,0,4096,4096],x,y,332.8*size,297.6*size,0,.5,.5,cast);
+        quadDraw([0,0,4096,4096],x,y,332.8*size,297.6*size,weapon.tilt,.5,.5,.78*cast);
+      }
+      if(weapon?.flare>0){
+        gl.uniform1f(part,-12);
+        gl.uniform4f(u('summon'),(weapon.phase-.477)/.27,0,0,0);
+        quadDraw([0,0,4096,4096],...weapon.grip,716,716,weapon.tilt,.5,.5,weapon.flare);
+      }
+      if(weapon?.spool>0){
+        gl.uniform1f(part,-11);
+        gl.uniform4f(u('summon'),weapon.turn,0,0,0);
+        const size=302*(.63+.37*Math.min(1,weapon.spool*1.8));
+        quadDraw([0,0,4096,4096],...weapon.jewel,size,size,weapon.spin,.5,.5,weapon.spool);
       }
       // Depth-only mask from the current, deformed shoulder and mantle.
       gl.enable(gl.DEPTH_TEST);gl.colorMask(false,false,false,false);

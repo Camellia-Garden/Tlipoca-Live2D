@@ -276,15 +276,33 @@ export function createCast(model,regions,reactions,emit,rig){
     const trace=cast?cues.reduce((v,p)=>v+ink(p)*p.amount,0)/cast:0;
     const orbit=smooth((trace-.2)/.30);
     const theta=2*Math.PI*orbit-Math.PI/2;
-    const caught=smooth((a-.66)/.12);
+    // The high hand rolls the little spindle over its index finger,
+    // winds back, then pulls up. The other hand catches the long end.
+    const caught=smooth((a-.715)/.117);
     const grip=Math.atan2(high.gx-low.gx,low.gy-high.gy);
-    const shaft=grip*caught+(1-caught)*(.28+.56*smooth((a-.57)/.20));
-    const handle=smooth((a-.57)/.165),blade=smooth((a-.65)/.33);
+    // A held scythe can be interrupted. A falling blend weight must
+    // never replay the summoning flash as it passes the draw threshold.
+    const outward=cues.reduce((v,p)=>v+(p.name==='Reap'?p.mix*(1-(p.returning||0))*
+      (1-smooth((p.amount-.963)/.037)):0),0);
+    const roll=1.04-.84*smooth((a-.575)/.135)+.35*smooth((a-.71)/.117);
+    const shaft=mix(mix(.28,roll,outward),grip,caught);
+    const handle=smooth((a-.57)/.144),blade=smooth((a-.648)/.244);
     const x=high.gx,y=high.gy;
     const close=smooth((trace-.5)/.09);
     const seal=body.point((high.fx-104*Math.cos(theta))*(1-close)+x*close,
       (high.fy-93*Math.sin(theta))*(1-close)+y*close);
-    return {x,y,shaft,caught,cast,orbit,theta,handle,blade,seal,grip:body.point(x,y),close};
+    const gripPoint=body.point(x,y),end=body.point(x+1,y);
+    const tilt=Math.atan2(end[1]-gripPoint[1],end[0]-gripPoint[0]);
+    const turn=smooth((trace-.183)/.392);
+    const spool=cast*smooth((trace-.17)/.047)*(1-smooth((a-.59)/.037));
+    const catchAt=smooth((trace-.495)/.076);
+    const jewel=body.point(mix(mix(high.fx,high.wx,.205),x,catchAt),
+      mix(mix(high.fy,high.wy,.205),y,catchAt));
+    const spin=tilt+shaft+(turn-1)*Math.PI*3.86;
+    const flare=outward*smooth((a-.477)/.108)*(1-smooth((a-.634)/.113));
+    const sweep=outward*smooth((a-.59)/.059)*(1-smooth((a-.872)/.123));
+    return {x,y,shaft,caught,cast,orbit,theta,handle,blade,seal,grip:gripPoint,close,
+      tilt,spool,jewel,spin,turn,flare,sweep,phase:a};
   }
   function scythe(body,behind){
     if(!scene.weapon)return;

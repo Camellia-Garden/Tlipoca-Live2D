@@ -6,8 +6,11 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {build,output}=require('../production/preview/build-offline.cjs');
 // Optional paired comparison. Supply an offline page built at the previous revision.
-const compare=process.env.TLIPOCA_V15_HTML;
-const file=path.join(__dirname,'../production/preview',compare?'Gestures-v15-v16.mp4':'Tlipoca-v16.mp4');
+const compare=process.env.TLIPOCA_V16_HTML;
+// Optional slow-motion hand detail from two identical, fixed camera crops.
+const detail=process.argv.includes('--detail');
+if(detail&&!compare)throw Error('--detail requires TLIPOCA_V16_HTML');
+const file=path.join(__dirname,'../production/preview',detail?'Wrists-v16-v17.mp4':compare?'Gestures-v16-v17.mp4':'Tlipoca-v17.mp4');
 async function record(){
   build();
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
@@ -35,7 +38,7 @@ async function record(){
       if(ffmpeg.exitCode!==null)throw Error('FFmpeg stopped');
       if(!ffmpeg.stdin.write(Buffer.from(data,'base64')))await once(ffmpeg.stdin,'drain');
     });
-    const frames=await page.evaluate(async()=>{
+    const frames=await page.evaluate(async detail=>{
       const {player,model,reactions}=window.tlipoca;
       player.stop();
       const src=document.querySelector('canvas');
@@ -49,7 +52,7 @@ async function record(){
       const old=before?.document.querySelector('canvas');
       if(before){
         before.tlipoca.player.stop();
-        src.style.cssText=old.style.cssText='width:544px;height:724px';
+        src.style.cssText=old.style.cssText=detail?'width:850px;height:1130px':'width:544px;height:724px';
       }
       const panels=['Happy','Reap'];
       const bg=ctx.createLinearGradient(0,0,1080,720);
@@ -64,12 +67,13 @@ async function record(){
       }
       const counts=panels.map(id=>Math.round(durations[id]*60)+18);
       // Record the real live hand-off while switching grips and reaching for the companion.
-      panels.push('Hold');counts.push(1284);
+      if(detail)counts.splice(0,2,528,408);
+      else{panels.push('Hold');counts.push(1284)}
       const transition=new Map([[0,'Happy'],[395,'Reap'],[800,'Happy']]);
       const total=counts.reduce((sum,n)=>sum+n,0);
       let frame=0;
       for(const [pair,id] of panels.entries())for(let n=0;n<counts[pair];n++,frame++){
-        const t=frame/60,at=n/60;
+        const at=detail?(pair ? .6 : .8)+n/120:n/60,t=detail?at:frame/60;
         ctx.fillStyle=bg;ctx.fillRect(0,0,1080,800);
         ctx.fillStyle='#24222b';ctx.fillRect(0,720,1080,80);
         p.values[mode]=Number(!before&&id==='Reap');
@@ -87,15 +91,19 @@ async function record(){
           if(before){
             const c=i?src:old;
             const actor=i?player:before.tlipoca.player;
-            // Keep both clocks at real speed so the contact and release can be compared.
+            // Integrate sleeve motion at the same timestep in both versions.
             const view=i?window:before,key=id;
-            if(id!=='Hold')actor.sample(t,time<(i?length:previous[id])?key:'',time,1/60);
+            if(id!=='Hold')actor.sample(t,time<(i?length:previous[id])?key:'',time,detail?1/120:1/60);
             ctx.save();ctx.beginPath();ctx.rect(i*540,0,540,720);ctx.clip();
-            ctx.drawImage(c,540*i,0,540,720);
+            if(detail){
+              const unit=c.width/1402;
+              const [x,y,w]=pair?[642,464,704]:[244,490,886];
+              ctx.drawImage(c,x*unit,y*unit,w*unit,w*unit*4/3,540*i,0,540,720);
+            }else ctx.drawImage(c,540*i,0,540,720);
             ctx.restore();
             ctx.textAlign='center';ctx.textBaseline='middle';
             ctx.font='600 27px Microsoft YaHei';ctx.fillStyle=i?'#ffced1':'#e1dde4';
-            ctx.fillText((i?'v16':'v15')+'   /   '+(id==='Hold'?'连续换动作':view.tlipoca.reactions[key].label),270+i*540,760);
+            ctx.fillText((i?'v17':'v16')+'   /   '+(id==='Hold'?'连续换动作':view.tlipoca.reactions[key].label)+(detail?'   ·   0.5×':''),270+i*540,760);
             return;
           }
           p.values[outfit]=i;
@@ -112,7 +120,7 @@ async function record(){
         await window.sendFrame(dst.toDataURL('image/jpeg',.94).split(',')[1]);
       }
       return total;
-    });
+    },detail);
     ffmpeg.stdin.end();
     if((await end)[0]!==0)throw Error('Encoding failed');
     await page.goto(pathToFileURL(file).href,{waitUntil:'commit'});

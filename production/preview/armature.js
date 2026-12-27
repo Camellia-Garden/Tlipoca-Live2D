@@ -43,7 +43,7 @@ export function loadArms(g){
     const pet=tracksAt.reduce((v,p)=>v+(['pat','stroke'].includes(p.gesture)?p.mix*p.u:0),0);
     const cat=tracksAt.reduce((v,p)=>v+(p.gesture==='cat'?p.mix*p.u:0),0);
     const cover=tracksAt.reduce((v,p)=>v+(p.gesture==='shelter'?p.mix*p.u:0),0);
-    const arcOut=side===0?-.216*chest*lift-.36*cover*pole:(.34*chest+.23*pole+.24*pet+.18*cat)*lowering**3+.49*cat*lowering**2;
+    const arcOut=side===0?-.216*chest*lift-.36*cover*(pole+cat*(1-cat)):(.34*chest+.23*pole+.24*pet+.18*cat)*lowering**3+.49*cat*lowering**2;
     const turn=side===0?[0,Math.sin(arcOut),0,Math.cos(arcOut)]:[0,0,Math.sin(arcOut),Math.cos(arcOut)];
     const swing=Math.sin(2.31*time+side*.47)+.37*Math.sin(3.76*time-.6);
     for(const {node,rotation,translation,index:i} of bones){
@@ -181,16 +181,36 @@ export function armPainter(gl,rig){
   uniform vec4 base;
   uniform vec2 factor;
   uniform vec2 pivot;
-  uniform float stroke,pet,cradle,scoop;
+  uniform float stroke,pet,cradle,scoop,casting,bridge;
   uniform vec2 opening;
   varying vec2 cuffOffset;
   varying vec3 N;
   varying vec2 uv;
   varying float depth;
+  // Parallel-transport the palm cross section round a curved wrist.
+  // Blending the two twisted matrices directly collapses the wrist when
+  // the forearm faces the viewer and the palm turns over.
+  vec3 transport(vec3 p,vec3 from,vec3 to){
+    vec3 axis=cross(from,to);
+    return p+cross(axis,p)+cross(axis,cross(axis,p))/max(.01,1.+dot(from,to));
+  }
   void main(){
     mat4 M=pose[int(joint.x)]*weight.x+pose[int(joint.y)]*weight.y;
     vec3 v=(M*vec4(point+fall*drape,1.)).xyz*1000.;
     vec3 n=normalize(mat3(M)*(normal+fallNormal*drape));
+    if(material==2.&&bridge>0.&&tex.y<.39){
+      vec3 joint0=vec3(.001*pivot.x,-.001*(pivot.y+734.),0.);
+      vec3 wrist=(pose[9]*vec4(joint0,1.)).xyz*1000.;
+      vec3 hand=-pose[9][1].xyz,arm=-pose[1][1].xyz;
+      float y=tex.y*100.;
+      float a=clamp((y+32.)/64.,0.,1.);
+      vec3 tangent=normalize(mix(arm,hand,a));
+      vec3 axisPoint=wrist+arm*(min(0.,y+32.)-32.*(1.-a)*(1.-a))
+                            +hand*(max(0.,y-32.)+32.*a*a);
+      vec3 radial=mat3(pose[9])*vec3(point.x-joint0.x,0.,point.z)*1000.;
+      v=mix(v,axisPoint+transport(radial,hand,tangent),bridge);
+      n=normalize(mix(n,transport(mat3(pose[9])*normal,hand,tangent),bridge));
+    }
     mat2 rot=mat2(base.zw,-base.w,base.z);
     N=vec3(rot*vec2(n.x,-n.y),n.z);
     uv=tex;
@@ -268,6 +288,14 @@ export function armPainter(gl,rig){
       float retreat=pet*smoothstep(-.72,.09,tex.y)*mix(70.,86.,reaper);
       xy-=axis.xy*retreat;v.z-=axis.z*retreat;
     }
+    if(material!=2.&&casting>0.){
+      // As the elbow folds, the wide bell slides toward it. All four
+      // fabric layers move together. Keep the wrist free of the lining.
+      float shift=casting*smoothstep(-.86,.035,tex.y);
+      xy-=axis.xy*shift*58.;
+      v.z-=axis.z*shift*58.;
+      xy.y+=shift*(11.+11.*axis.z);
+    }
     if(material!=2.&&cradle>0.){
       // Wrap the near bell across the supporting hand. Turn the flounce
       // side-on over the belly, leaving the kitten's paws in front.
@@ -325,7 +353,7 @@ export function armPainter(gl,rig){
   varying vec3 N;
   varying float depth;
   varying vec2 uv;
-  uniform float material,stroke,reaper,drape,scoop;
+  uniform float material,stroke,reaper,drape,scoop,casting;
   varying vec2 cuffOffset;
   uniform vec2 pivot;
   void main(){
@@ -372,7 +400,12 @@ export function armPainter(gl,rig){
         col=mix(col,vec3(1.,.825,.819),nail*(1.-palm)*.55);
         col-=vec3(.0,.029,.025)*smoothstep(.70,.99,t);
       }else{
-        col-=vec3(.035,.096,.08)*(1.-smoothstep(-.04,.33,uv.y));
+        float shaded=mix(1.-smoothstep(-.04,.33,uv.y),1.-smoothstep(-1.18,-.35,uv.y),casting);
+        col-=vec3(.035,.096,.08)*shaded;
+        // Contact shadow where the arm sinks into the lining.
+        float lipShade=1.-smoothstep(-.99,-.44,uv.y+.08*n.y);
+        col-=vec3(.135,.185,.17)*lipShade*casting;
+        col-=vec3(.012,.026,.025)*casting*(1.-smoothstep(.01,.04,abs(uv.y-.012-.064*cos(a))));
         col-=vec3(.012,.035,.029)*palm*(1.-smoothstep(.025,.067,abs(uv.y-.56+.13*cos(a))));
       }
       ink=vec3(.55,.35,.34);
@@ -390,6 +423,11 @@ export function armPainter(gl,rig){
       float rim=length(dxy/vec2(116.,41.));
       float shadow=scoop*(1.-smoothstep(.68,1.07,rim));
       col*=1.-shadow*(.49-.16*dxy.y/41.);
+    }
+    if(material==3.&&casting>0.){
+      float well=1.-smoothstep(.034,.104,uv.y);
+      col*=1.-casting*.61*well;
+      col+=vec3(.13,.049,.078)*casting*well*(1.-reaper);
     }
     if(stroke>0.)col=ink;
     gl_FragColor=vec4(col,1.);
@@ -425,6 +463,11 @@ export function armPainter(gl,rig){
       gl.uniform3fv(u('axis'),r.cloth.axis);
       const pet=index?scene.layers.reduce((v,c)=>v+(c.name==='Pat'?c.mix*c.amount**3:0),0):0;
       const magic=scene.layers.reduce((v,c)=>v+(c.name==='Reap'?c.mix*Math.min(1,c.amount/(index ? .17 : .61)):0),0);
+      const open=scene.layers.reduce((v,c)=>v+(c.name==='Reap'?c.mix*
+        Math.min(1,Math.max(0,(c.amount-.045)/.13))*(1-.53*Math.min(1,Math.max(0,(c.amount-.58)/.24))):0),0);
+      const cat=index ? scene.scoop : 0;
+      gl.uniform1f(u('bridge'),Math.min(1,magic+cat));
+      gl.uniform1f(u('casting'),index?open:.35*magic);
       gl.uniform1f(u('pet'),pet+magic*(index ? .82 : .52));
       gl.uniform1f(u('cradle'),scene.kitten?.nest||0);
       gl.uniform1f(u('drag'),r.drag);

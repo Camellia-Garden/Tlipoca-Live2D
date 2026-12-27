@@ -99,7 +99,7 @@ function inspect(){
     for(const outfit of [0,1]){
       model.parameters.values[0]=outfit;
       let previous,angleAtCatch;
-      const orbit=[];
+      const orbit=[],pickup=[];
       for(let i=0;i<=Math.round(length*60);i++){
         frames++;
         const time=i/60,amount=gestureAmount(time,length,{onset,release,gesture});
@@ -107,6 +107,15 @@ function inspect(){
         cast.lining();cast.underlay();cast.behind();cast.render();cast.handle();if(scene.kitten){cast.haunches();cast.paws()}
         const {arms,spirit:p}=scene,[l,r]=arms;
         const label=[action,outfit,i].join(' ');
+        if(action==='Happy'&&[90,114,134,180].includes(i)){
+          pickup.push([l.wx,l.wy,r.wx,r.wy]);
+          if(i===180){
+            const [start,meet,dip,lift]=pickup;
+            assert(meet[0]>start[0]+70&&meet[2]<start[2]-45,label+' both hands must approach');
+            assert(dip[1]>meet[1]+10&&dip[3]>meet[3]+10,label+' missing give at contact');
+            assert(lift[1]<dip[1]-70&&lift[3]<dip[3]-45,label+' one-handed lift');
+          }
+        }
         if(action==='Happy'&&time>=2&&time<=3.85){
           const k=scene.kitten;
           assert(k&&k.rise>=previous.rise&&k.rise-previous.rise<.011,label+' uneven emergence');
@@ -115,18 +124,21 @@ function inspect(){
         if(action==='Reap'){
           const w=scene.weapon;
           if(w?.cast&&w.orbit>0&&w.orbit<1){
-            orbit.push([r.fx,r.fy]);
+            orbit.push([r.fx,r.fy,r.fx-r.wx,r.fy-r.wy,w.spin]);
+            assert(w.spool>0&&dist(w.jewel,[r.fx,r.fy])<48,label+' loose spindle');
             const [cx,cy]=w.seal;
             assert(Math.abs(Math.hypot((r.fx-cx)/104,(r.fy-cy)/93)-1)<.001,label+' circle detached');
           }
           if(i===143){
             const range=k=>Math.max(...orbit.map(p=>p[k]))-Math.min(...orbit.map(p=>p[k]));
-            assert(range(0)>172&&range(1)>164&&dist(orbit[0],orbit.at(-1))<35,label+' incomplete finger orbit');
+            assert(range(0)>172&&range(1)>164&&dist(orbit[0].slice(0,2),orbit.at(-1).slice(0,2))<35,label+' incomplete finger orbit');
+            assert(range(2)>90&&range(3)>20&&range(4)>8,label+' rigid wrist or stationary spindle');
           }
           if(w?.caught===1){
             assert(dist([w.x,w.y],[r.gx,r.gy])<.001,label+' upper grip');
             assert(Math.abs((l.gx-w.x)*Math.cos(w.shaft)+(l.gy-w.y)*Math.sin(w.shaft))<.001,label+' lower grip');
           }
+          if(time>=4.4&&w)assert(!w.spool&&!w.flare&&!w.sweep,label+' repeated summon');
           if(time<=2.45)assert(!w?.handle&&!w?.blade,label+' weapon before grasp');
           if(w?.handle)assert(dist([w.x,w.y],[r.gx,r.gy])<.001,label+' flying shaft');
           if(w?.blade)assert(w.handle>.45,label+' blade without shaft');

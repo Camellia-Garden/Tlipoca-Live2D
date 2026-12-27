@@ -1,5 +1,8 @@
 // Run against an existing offline build. Override sample times in seconds, e.g.
 // node tools/prop-audit.cjs --happy=1.8,2,2.2 --reap=1,1.5,2 --switch=.3,.7,1.1
+// Compare the same poses at 60 Hz with a previous build:
+// node tools/prop-audit.cjs --html=reports/runtime-v17/v16.html --tag=v16 --baseline --stride=1
+// node tools/prop-audit.cjs --tag=v17 --stride=1
 const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -13,7 +16,7 @@ const {values}=parseArgs({options:{
 if(!/^[\w-]*$/.test(values.tag))throw Error('Invalid tag');
 const stride=Number(values.stride);
 if(!Number.isInteger(stride)||stride<1)throw Error('Expected a positive pixel sampling interval in frames');
-const out=path.resolve(__dirname,'../reports/runtime-v16');
+const out=path.resolve(__dirname,'../reports/runtime-v17');
 const file=name=>path.join(out,'prop-'+(values.tag?values.tag+'-':'')+name);
 const schedule={
   Happy:[1.2,1.55,1.72,1.88,2.04,2.22,2.41,2.58,2.76,2.94,3.1,3.24,3.4,3.58,3.76,3.92,4.12,4.33,4.58,5.53],
@@ -24,6 +27,28 @@ for(const key of Object.keys(schedule)){
   const times=values[key.toLowerCase()];
   if(times)schedule[key]=times.split(',').map(Number);
   if(schedule[key].some((v,i,a)=>!(v>=0&&Number.isFinite(v))||i&&v<=a[i-1]))throw Error('Expected increasing times for '+key);
+}
+
+// Label only the spare blue channel during the diagnostic repaint. Preserve
+// the production vertex shader, depth, alpha, masking and original RG test.
+// The hand UV in tools/armature.cjs is distance from the wrist / 100;
+// finger geometry has its own range above 1.5.
+function instrumentSkin(){
+  const proto=WebGLRenderingContext.prototype,source=proto.shaderSource;
+  proto.shaderSource=function(shader,code){
+    if(this.getShaderParameter(shader,this.SHADER_TYPE)===this.FRAGMENT_SHADER&&
+       /uniform float material[,;]/.test(code)&&code.includes('varying vec2 uv;')){
+      code=code.replace(/void\s+main\s*\(\s*\)/,'uniform float auditSkin; void paintArm()')+`
+        void main(){
+          paintArm();
+          if(auditSkin>.5&&material==2.){
+            float tag=uv.y<-.2?32.:(uv.y<.2?96.:(uv.y<1.5?160.:224.));
+            gl_FragColor.b=stroke>0.?0.:tag/255.;
+          }
+        }`;
+    }
+    source.call(this,shader,code);
+  };
 }
 
 async function capture({first,outfit,schedule,stride}){
@@ -37,15 +62,19 @@ async function capture({first,outfit,schedule,stride}){
   // Discover both glTF skin index buffers once. The side is the shoulder
   // on screen, even when a hand reaches across the torso.
   const elements=gl.drawElements,bind=gl.bindBuffer,hands=new Map();
+  let tag;
   gl.drawElements=function(...args){
     const program=gl.getParameter(gl.CURRENT_PROGRAM);
     const u=id=>gl.getUniform(program,gl.getUniformLocation(program,id));
-    if(program!==base&&u('material')===2)
+    if(program!==base&&u('material')===2){
+      tag??=gl.getUniformLocation(program,'auditSkin');
       hands.set(gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING),Number(u('pivot')[0]>600));
+    }
     elements.apply(gl,args);
   };
   try{draw()}finally{gl.drawElements=elements}
   if(new Set(hands.values()).size!==2)throw Error('Could not identify both skin meshes');
+  if(!tag)throw Error('Missing diagnostic skin uniform');
   const normal=new Uint8Array(w*h*4),marked=new Uint8Array(normal.length);
   const sample=bytes=>gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
   const blend=['BLEND_SRC_RGB','BLEND_DST_RGB','BLEND_SRC_ALPHA','BLEND_DST_ALPHA'].map(k=>gl.getParameter(gl[k]));
@@ -81,23 +110,44 @@ async function capture({first,outfit,schedule,stride}){
     };
     gl.drawElements=function(...args){
       if(side===undefined)return elements.apply(gl,args);
+      gl.uniform1f(tag,1);
       gl.blendColor(side,1-side,1,1);
       gl.blendFuncSeparate(gl.CONSTANT_COLOR,blend[1],blend[2],blend[3]);
       elements.apply(gl,args);
       gl.blendFuncSeparate(...blend);
+      gl.uniform1f(tag,0);
     };
     try{draw();sample(marked)}finally{
       gl.bindBuffer=bind;gl.drawElements=elements;gl.blendColor(...color);gl.blendFuncSeparate(...blend);
     }
-    const visible=[0,0];
+    const visible=[0,0],bounds=[null,null];
+    const parts=[0,1].map(()=>({forearm:0,wrist:0,palm:0,fingers:0}));
+    const names=['forearm','wrist','palm','fingers'];
     for(let i=0,y=1;y<=h;y++)for(let x=1;x<=w;x++,i+=4){
       const r=normal[i]-marked[i],g=normal[i+1]-marked[i+1];
       if(Math.max(r,g)>24){
         const hand=Number(g>r);
         visible[hand]++;mask[y*pitch+x]=hand+1;
+        const box=bounds[hand]??=[w,h,0,0];
+        box[0]=Math.min(box[0],x-1);box[1]=Math.min(box[1],h-y);
+        box[2]=Math.max(box[2],x);box[3]=Math.max(box[3],h-y+1);
+        // Reject outline and mixed edge samples from the region counts.
+        const blue=marked[i+2],region=blue>>6;
+        if(marked[i+hand]<=1&&Math.abs(blue-(32+64*region))<=2)parts[hand][names[region]]++;
       }
     }
-    return {visible,largest:largestIsland()};
+    return {visible,largest:largestIsland(),bounds,parts};
+  }
+  function joints(a){
+    const p=a.positions,elbow=p[1],wrist=p[9];
+    // The average of the four knuckles defines the palm axis, independent
+    // of finger curl. Use 3D bones to avoid interpreting foreshortening as flexion.
+    const fore=wrist.map((x,i)=>x-elbow[i]);
+    const palm=wrist.map((x,i)=>(p[10][i]+p[13][i]+p[16][i]+p[19][i])/4-x);
+    const cosine=fore.reduce((v,x,i)=>v+x*palm[i],0)/(Math.hypot(...fore)*Math.hypot(...palm));
+    const bend=Math.acos(Math.min(1,Math.max(-1,cosine)))*180/Math.PI;
+    const tip=[a.fx-a.wx,a.fy-a.wy];
+    return {wrist:[a.wx,a.wy],grip:[a.gx,a.gy],index:[a.fx,a.fy],bend,tip};
   }
   const hz=60,stages=[];
   let clock=0;
@@ -118,7 +168,7 @@ async function capture({first,outfit,schedule,stride}){
       else player.tick(1000*clock/hz);
       const {arms,kitten,weapon}=tlipoca.scene;
       const t=frame/hz;
-      const row={t,arms:arms.map(a=>({wrist:[a.wx,a.wy],grip:[a.gx,a.gy],index:[a.fx,a.fy]}))};
+      const row={t,arms:arms.map(joints)};
       if(kitten)row.cat=[kitten.cx,kitten.cy,kitten.rise,kitten.nest];
       if(weapon){
         row.scythe=[weapon.x,weapon.y,weapon.shaft];
@@ -178,16 +228,48 @@ function checkReset(){
   return results;
 }
 
+// Keep the measurements descriptive. A hidden forearm may be intentional,
+// especially when the large cuff turns away or the kitten is tucked in.
+function rightHand(rows){
+  if(!rows.length)return null;
+  const sampled=rows.filter(r=>r.parts);
+  const arm=rows.map(r=>r.arms[1]),bend=arm.map(a=>a.bend);
+  const span=values=>Math.max(...values)-Math.min(...values);
+  const step=values=>values.map((v,i)=>i?Math.abs(v-values[i-1]):0);
+  const bearing=[0];
+  for(let j=1;j<arm.length;j++){
+    const [x,y]=arm[j-1].tip,[u,v]=arm[j].tip;
+    bearing.push(bearing[j-1]+180/Math.PI*Math.atan2(x*v-y*u,x*u+y*v));
+  }
+  const parts={};
+  for(const key of ['forearm','wrist','palm','fingers']){
+    const a=sampled.map(r=>r.parts[1][key]).sort((x,y)=>x-y);
+    if(a.length)parts[key]={min:a[0],median:a[Math.floor(a.length/2)],max:a.at(-1),zero:a.filter(v=>!v).length};
+  }
+  const flex=step(bend),turn=step(bearing);
+  const peakBendStep=Math.max(...flex),peakTipAngleStep=Math.max(...turn);
+  return {time:[rows[0].t,rows.at(-1).t],frames:rows.length,pixelFrames:sampled.length,parts,
+    bendRange:[Math.min(...bend),Math.max(...bend)],
+    peakBendStep,peakBendTime:rows[flex.indexOf(peakBendStep)].t,
+    peakTipAngleStep,peakTipAngleTime:rows[turn.indexOf(peakTipAngleStep)].t,
+    relativeTipSpan:[0,1].map(k=>span(arm.map(a=>a.tip[k]))),relativeTipAngle:span(bearing)};
+}
+
 async function main(){
   fs.mkdirSync(out,{recursive:true});
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
   try{
     const page=await browser.newPage({offline:true,viewport:{width:960,height:840}});
+    await page.addInitScript(instrumentSkin);
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto(pathToFileURL(path.resolve(__dirname,'..',values.html)).href);
     await page.waitForFunction(()=>window.tlipoca);
-    const report={schedule,stride,coordinates:'Shoulder frame, screen left then right. Visible area and largest connected area in framebuffer pixels.',runs:{}};
+    const report={schedule,stride,coordinates:'Shoulder frame, screen left then right. Visible area and largest connected area in framebuffer pixels.',
+      bounds:'Hand extent [left,top,right,bottom) in framebuffer pixels, top-left origin. Null if hidden.',
+      parts:'Visible interior pixels per skin region. Forearm below -20, wrist -20 to +20, palm above +20 model units in bind pose. Fingers counted separately.',
+      angles:'Degrees. Bend is elbow-wrist to wrist-knuckles in 3D. Tip is projected index relative to wrist in shoulder coordinates. Relative tip angle is the unwrapped bearing span.',
+      right:{},runs:{}};
     for(const outfit of [0,1])for(const first of ['Happy','Reap']){
       const {w,h,hz,stages}=await page.evaluate(capture,{first,outfit,schedule,stride});
       Object.assign(report,{w,h,hz});
@@ -203,6 +285,11 @@ async function main(){
           return {min:Math.min(...areas),max:Math.max(...areas),hidden:focus.filter(r=>!r.visible[i]).map(r=>+r.t.toFixed(2))};
         });
         console.log(key,JSON.stringify(ranges));
+        if(name==='Happy'||name==='Reap'){
+          const subset=rows.filter(r=>name==='Happy'?r.t>=1.55&&r.t<=4.5:r.summon?.[0]>0&&r.summon[0]<1);
+          report.right[key]=rightHand(subset);
+          console.log(key,'right',JSON.stringify(report.right[key],(_,v)=>typeof v==='number'?+v.toFixed(2):v));
+        }
       }
     }
     if(!values.baseline){
@@ -222,8 +309,14 @@ async function main(){
           const t=row.t;
           if(name.endsWith('Happy')&&t>=1.55&&t<=4.5&&row.largest?.some(n=>n<30))
             throw Error('Lost hand during pickup '+name+' '+t);
+          if(name.endsWith('Happy')&&t>=1.55&&t<=4.5&&
+            (row.arms[1].bend>45||row.parts?.[1].wrist<35))throw Error('Folded or hidden supporting wrist '+name+' '+t);
           if(name.endsWith('Reap')&&row.summon){
-            const [,handle,blade]=row.summon;
+            const [orbit,handle,blade]=row.summon;
+            if(orbit>0&&orbit<1&&row.parts){
+              const {wrist,forearm}=row.parts[1];
+              if(wrist<110||forearm<270)throw Error('Cuff covers the casting wrist '+name+' '+t);
+            }
             if(t<2.45&&(handle||blade))throw Error('Premature weapon '+t);
             if(handle&&Math.hypot(...row.arms[1].grip.map((x,i)=>x-row.scythe[i]))>.01)
               throw Error('Lost grip '+name+' '+t);
