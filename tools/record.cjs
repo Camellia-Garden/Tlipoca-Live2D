@@ -6,11 +6,11 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {build,output}=require('../production/preview/build-offline.cjs');
 // Optional paired comparison. Supply an offline page built at the previous revision.
-const compare=process.env.TLIPOCA_V19_HTML;
+const compare=process.env.TLIPOCA_V20_HTML;
 // Optional slow-motion details. Keep each crop fixed across both versions.
 const detail=process.argv.includes('--detail');
-if(detail&&!compare)throw Error('--detail requires TLIPOCA_V19_HTML');
-const file=path.join(__dirname,'../production/preview',detail?'Wrists-v19-v20.mp4':compare?'Gestures-v19-v20.mp4':'Tlipoca-v20.mp4');
+if(detail&&!compare)throw Error('--detail requires TLIPOCA_V20_HTML');
+const file=path.join(__dirname,'../production/preview',detail?'Wrists-v20-v21.mp4':compare?'Gestures-v20-v21.mp4':'Tlipoca-v21.mp4');
 async function record(){
   build();
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
@@ -42,20 +42,23 @@ async function record(){
       const {player,model,reactions}=window.tlipoca;
       player.stop();
       const src=document.querySelector('canvas');
-      src.style.cssText='width:408px;height:544px';
+      src.style.cssText='width:540px;height:720px';
       const dst=document.createElement('canvas');
-      dst.width=1080;dst.height=800;
-      const ctx=dst.getContext('2d'),p=model.parameters;
-      const outfit=p.ids.indexOf('ParamOutfit'),mode=p.ids.indexOf('ParamEyeMode');
-      // Both costumes share each motion clock. Keep the full onset and release.
       const before=document.querySelector('iframe')?.contentWindow;
+      // The standalone reel uses one portrait canvas. Only revision
+      // comparisons need two side-by-side views.
+      dst.width=before?1080:810;
+      const height=before?720:1080;
+      dst.height=height+80;
+      const ctx=dst.getContext('2d'),p=model.parameters;
+      const mode=p.ids.indexOf('ParamEyeMode');
       const old=before?.document.querySelector('canvas');
       if(before){
         before.tlipoca.player.stop();
         src.style.cssText=old.style.cssText=detail?'width:850px;height:1130px':'width:544px;height:724px';
       }
       const panels=['Happy','Reap'];
-      const bg=ctx.createLinearGradient(0,0,1080,720);
+      const bg=ctx.createLinearGradient(0,0,dst.width,height);
       bg.addColorStop(0,'#b2a7b1');bg.addColorStop(1,'#746e84');
       const durations={};
       for(const [id,[ref]] of Object.entries(tlipocaFiles.Motions))
@@ -77,8 +80,8 @@ async function record(){
       let frame=0;
       for(const [pair,id] of panels.entries())for(let n=0;n<counts[pair];n++,frame++){
         const at=detail?[1,1.25,11.3][pair]+n/120:n/60,t=detail?at:frame/60;
-        ctx.fillStyle=bg;ctx.fillRect(0,0,1080,800);
-        ctx.fillStyle='#24222b';ctx.fillRect(0,720,1080,80);
+        ctx.fillStyle=bg;ctx.fillRect(0,0,dst.width,height);
+        ctx.fillStyle='#24222b';ctx.fillRect(0,height,dst.width,80);
         p.values[mode]=Number(!before&&id==='Reap');
         if(id==='Hold')for(const view of before?[before,window]:[window]){
           const actor=view.tlipoca.player;
@@ -89,9 +92,9 @@ async function record(){
           if(n===1080)view.document.querySelector('#reset').click();
           actor.tick(t*1000);
         }
-        [0,1].forEach(i=>{
-          const length=durations[id],time=at;
-          if(before){
+        const length=durations[id],time=at;
+        if(before){
+          for(const i of [0,1]){
             const c=i?src:old;
             const actor=i?player:before.tlipoca.player;
             // Integrate sleeve motion at the same timestep in both versions.
@@ -106,20 +109,18 @@ async function record(){
             ctx.restore();
             ctx.textAlign='center';ctx.textBaseline='middle';
             ctx.font='600 27px Microsoft YaHei';ctx.fillStyle=i?'#ffced1':'#e1dde4';
-            ctx.fillText((i?'v20':'v19')+'   /   '+(id==='Hold'?'连续换动作':detail&&pair===2?'放回黑猫':view.tlipoca.reactions[key].label)+(detail?'   ·   0.5×':''),270+i*540,760);
-            return;
+            ctx.fillText((i?'v21':'v20')+'   /   '+(id==='Hold'?'连续换动作':detail&&pair===2?'放回黑猫':view.tlipoca.reactions[key].label)+(detail?'   ·   0.5×':''),270+i*540,760);
           }
-          p.values[outfit]=i;
-          if(id==='Hold')tlipoca.draw();
-          else if(!i)player.sample(t,time<length?id:'',time,1/60);
-          else tlipoca.draw();
-          ctx.drawImage(src,540*i,0,540,720);
+          ctx.fillStyle='#ffffff44';ctx.fillRect(539,0,2,dst.height);
+        }else{
+          if(id!=='Hold')player.sample(t,time<length?id:'',time,1/60);
+          if(tlipoca.scene.reaper)throw Error('Unexpected costume');
+          ctx.drawImage(src,0,0,dst.width,height);
           ctx.textAlign='center';ctx.textBaseline='middle';
-          ctx.font='600 28px Microsoft YaHei';ctx.fillStyle='#fff6f3';
-          ctx.fillText((i?'死神装':'女仆装')+'  ·  '+(id==='Hold'?'连续换动作':reactions[id].label),270+i*540,760);
-        });
-        ctx.fillStyle='#ffffff44';ctx.fillRect(539,0,2,800);
-        ctx.fillStyle='#eebabe';ctx.fillRect(0,795,1080*(frame+1)/total,5);
+          ctx.font='600 29px Microsoft YaHei';ctx.fillStyle='#fff6f3';
+          ctx.fillText('特莉波卡  ·  '+(id==='Hold'?'连续换动作':reactions[id].label),dst.width/2,height+38);
+        }
+        ctx.fillStyle='#eebabe';ctx.fillRect(0,dst.height-5,dst.width*(frame+1)/total,5);
         await window.sendFrame(dst.toDataURL('image/jpeg',.94).split(',')[1]);
       }
       return total;
@@ -133,7 +134,7 @@ async function record(){
       await new Promise(resolve=>{v.onseeked=resolve;v.currentTime=v.duration-.1});
       return [v.videoWidth,v.videoHeight,v.duration];
     });
-    if(info[0]!==1080||info[1]!==800||Math.round(info[2]*60)!==frames)throw Error('Unexpected output '+info);
+    if(info[0]!==(compare?1080:810)||info[1]!==(compare?800:1160)||Math.round(info[2]*60)!==frames)throw Error('Unexpected output '+info);
     console.log(file,info);
   }finally{ffmpeg.stdin.end();await browser.close()}
 }

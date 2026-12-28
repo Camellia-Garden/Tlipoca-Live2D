@@ -72,30 +72,30 @@ module.exports=async function facialPixels(){
     return {red,brow,leak,lips,cheek,arc:(lash[0]+lash[2])/2-lash[1]};
   }
   let maxBrowDrift=0,minOpenRatio=1,combinations=0;
-  for(const outfit of [0,1])for(const mode of [0,1]){
-    player.sample(0);select('ParamOutfit',outfit);select('ParamEyeMode',mode);
+  for(const mode of [0,1]){
+    player.sample(0);select('ParamEyeMode',mode);
     const ref=readFace(mode);
     for(const action of Object.keys(reactions)){
       player.sample(1.8,action,action==='Happy'?5.84:2.24);
       const {red,brow,arc,leak,lips,cheek}=readFace(mode);
       const covered=action==='Sulky'||action==='Dream';
-      if((lips>250)!==covered)throw Error('Lip coverage '+[action,outfit,mode,lips]);
-      if((ref.cheek-cheek>12)!==(action==='Shy'))throw Error('Cheek color '+[action,outfit,mode,ref.cheek-cheek]);
+      if((lips>250)!==covered)throw Error('Lip coverage '+[action,mode,lips]);
+      if((ref.cheek-cheek>12)!==(action==='Shy'))throw Error('Cheek color '+[action,mode,ref.cheek-cheek]);
       const closed=action==='Sleep'||action==='Happy';
       if(closed&&(leak>3||!(action==='Happy'?arc>1:arc<0)))
-        throw Error('Closed lid '+[action,outfit,mode,arc,leak]);
+        throw Error('Closed lid '+[action,mode,arc,leak]);
       red.forEach((value,i)=>{
-        if(closed?value>3:value<ref.red[i]*.65)throw Error('Iris '+[action,outfit,mode,i,value,ref.red[i]]);
+        if(closed?value>3:value<ref.red[i]*.65)throw Error('Iris '+[action,mode,i,value,ref.red[i]]);
         if(!closed)minOpenRatio=Math.min(minOpenRatio,value/ref.red[i]);
       });
       brow.forEach((value,i)=>{
         const diff=Math.abs(value-ref.brow[i]);
-        if(diff>1.6)throw Error('Brow '+[action,outfit,mode,i,diff]);
+        if(diff>1.6)throw Error('Brow '+[action,mode,i,diff]);
         maxBrowDrift=Math.max(maxBrowDrift,diff);
       });
       combinations++;
     }
   }
-  player.sample(0);select('ParamEyeMode',0);select('ParamOutfit',0);select('zoom',0);
+  player.sample(0);select('ParamEyeMode',0);select('zoom',0);
   return {combinations,maxBrowDrift,minOpenRatio};
 };

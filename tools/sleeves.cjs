@@ -36,7 +36,7 @@ async function check(){
     const page=await browser.newPage({offline:true,viewport:{width:1000,height:850}});
     await page.goto(pathToFileURL(output).href);
     await page.waitForFunction(()=>window.tlipoca);
-    const oldFile=process.env.TLIPOCA_V07_HTML;
+    const oldFile=process.env.TLIPOCA_V20_HTML;
     if(oldFile){
       await page.evaluate(html=>{
         const iframe=document.createElement('iframe');
@@ -74,7 +74,7 @@ async function check(){
       const mismatches=[];
       if(prior){
         for(const id of Object.keys(tlipoca.reactions))for(const t of [.67,2.2,3.8]){
-          const a=current(id,t,1),b=prior(id,t,1),n=diff(a,b);
+          const a=current(id,t,0),b=prior(id,t,0),n=diff(a,b);
           if(n){
             const i=a.findIndex((v,k)=>v!==b[k]);
             mismatches.push([id,t,n,i,a[i].toString(16),b[i].toString(16)]);
@@ -93,27 +93,28 @@ async function check(){
       const moving=current('Reach',47/60,0,1/60);
       const lag=JSON.stringify(tlipoca.scene.arms[1].cloth);
       const p=tlipoca.model.parameters,index=p.ids.indexOf('ParamOutfit');
-      for(const outfit of [1,0]){
-        p.values[index]=outfit;
-        tlipoca.draw();
-      }
+      // Even a legacy integration writing the former costume parameter
+      // must leave both the rendered dress and its momentum unchanged.
+      if(index>=0)p.values[index]=1;
+      tlipoca.draw();
+      if(tlipoca.scene.reaper||index>=0&&p.values[index]!==0)throw Error('Outfit override accepted');
       if(JSON.stringify(tlipoca.scene.arms[1].cloth)!==lag)throw Error('Redraw advanced simulation');
-      // Play the same trajectory with a mid-motion outfit change.
+      // Check the same trajectory with an attempted mid-motion override.
       // The first visible frame back in the maid costume must match.
       current('',0,0);
       for(let i=1;i<47;i++){
-        p.values[index]=Number(i>12);
+        if(index>=0)p.values[index]=Number(i>12);
         player.sample(i/60,'Reach',i/60,1/60);
       }
       const back=current('Reach',47/60,0,1/60);
-      if(diff(moving,back))throw Error('Changing costume lost momentum');
+      if(diff(moving,back))throw Error('Override changed the sleeve trajectory');
       const frozen=current('Reach',47/60,0);
       const response=diff(moving,frozen);
       if(tlipoca.scene.arms[1].cloth.rim.some(v=>v!==0))throw Error('Seek retained velocity');
       return {frames,changed,peak,response,mismatches};
     });
     console.log(stats);
-    assert.equal(stats.changed,0,'Reaper changed');
+    assert.equal(stats.changed,0,'Maid pose changed');
     assert(stats.peak>25&&stats.peak<=72&&stats.response>350);
   }finally{await browser.close()}
 }

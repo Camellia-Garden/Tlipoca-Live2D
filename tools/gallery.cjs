@@ -55,13 +55,16 @@ async function gallery(){
       },{action,times});
       fs.writeFileSync(path.join(dir,name+'.png'),Buffer.from(strip,'base64'));
     }
-    const image=await page.evaluate(()=>{
+    const samples={'':0,Reap:5.03,Vow:2.02,Happy:5.84,Grab:3.15,Pat:4.17,Butterfly:2.76,Moved:2.85,Fluster:2};
+    const image=await page.evaluate(samples=>{
       const {player,reactions}=tlipoca;
+      // Separate the four close hugs with clearer silhouettes. Sample
+      // idle with open eyes so it is distinct from the sleeping pose.
       const rows=[
-        ['Cuddle','Spin','Sulky','Dream','Happy'],
-        ['Grab','Pat','Dismay','Nervous','Fluster'],
-        ['Shy','Moved','Butterfly','Amazed','Victory'],
-        ['Vow','Reach','Reap','Sleep','']
+        ['','Reach','Butterfly','Happy','Reap'],
+        ['Grab','Cuddle','Pat','Spin','Moved'],
+        ['Dismay','Shy','Sulky','Vow','Victory'],
+        ['Amazed','Fluster','Nervous','Dream','Sleep']
       ];
       const canvas=document.querySelector('canvas');
       canvas.style.cssText='width:380px;height:506px';
@@ -71,10 +74,13 @@ async function gallery(){
       const set=(id,v)=>document.querySelector('[data-id="'+id+'"] button[value="'+v+'"]').click();
       for(const [row,ids] of rows.entries())for(const [i,id] of ids.entries()){
         const x=i*340,y=row*500;
-        set('ParamOutfit',+['Reap','Pat','Cuddle','Victory','Nervous','Moved','Sleep','Reach'].includes(id));
-        set('ParamEyeMode',+['Reap','Grab','Dream','Amazed','Dismay','Vow','Fluster'].includes(id));
-        const at=({Reap:5.03,Vow:2.02,Happy:5.84,Grab:3.15,Pat:4.17,Butterfly:2.76,Moved:2.85,Fluster:2})[id]||2.24;
+        const mode=+['Reap','Grab','Dream','Amazed','Dismay','Vow','Fluster'].includes(id);
+        set('ParamEyeMode',mode);
+        const at=samples[id]??2.24;
         player.sample(at,id,at);
+        const {ids,opacities}=tlipoca.model.drawables;
+        if(!(opacities[ids.indexOf('Maid_Dress')]>.99)||tlipoca.eyePhase!==mode)
+          throw Error('Unexpected gallery appearance '+(id||'Idle'));
         const bg=g.createRadialGradient(x+170,y+185,1,x+170,y+220,325);
         bg.addColorStop(0,'#afa8b2');bg.addColorStop(1,'#746f81');
         g.fillStyle=bg;g.fillRect(x+1,y,338,450);
@@ -84,27 +90,27 @@ async function gallery(){
       }
       if(new Set(rows.flat().filter(Boolean)).size!==Object.keys(reactions).length)throw Error('Incomplete gallery');
       return sheet.toDataURL('image/jpeg',.95).split(',')[1];
-    });
+    },samples);
     fs.writeFileSync(path.join(dir,'Reactions.jpg'),Buffer.from(image,'base64'));
-    const faces=await page.evaluate(()=>{
+    const faces=await page.evaluate(samples=>{
       const {player,reactions}=tlipoca,c=document.querySelector('canvas');
       const dst=document.createElement('canvas'),g=dst.getContext('2d');
       dst.width=1440;dst.height=1760;
       c.style.cssText='width:640px;height:640px';
       const choose=(id,v)=>document.querySelector('[data-id="'+id+'"] button[value="'+v+'"]').click();
-      // Match framing and wardrobe across expressions. Reactions.jpg shows the variants.
-      choose('zoom',1);choose('ParamOutfit',0);choose('ParamEyeMode',0);
+      // Keep the two-eye view fixed for side-by-side expression comparisons.
+      choose('zoom',1);choose('ParamEyeMode',0);
       g.fillStyle='#24222b';g.fillRect(0,0,dst.width,dst.height);
       for(const [n,id] of [...Object.keys(reactions),''].entries()){
         const x=n%4*360,y=Math.floor(n/4)*352;
-        const at=({Reap:5.03,Vow:2.02,Happy:5.84,Grab:3.15,Pat:4.17,Butterfly:2.76,Moved:2.85,Fluster:2})[id]||2.24;
+        const at=samples[id]??2.24;
         player.sample(at,id,at);
         g.drawImage(c,c.width*.185,c.height*.305,c.width*.63,c.height*.54,x+2,y+2,356,305);
         g.fillStyle='#fae9e7';g.font='500 22px Microsoft YaHei';g.textAlign='center';
         g.fillText(reactions[id]?.label||'待机',x+180,y+337);
       }
       return dst.toDataURL('image/png').split(',')[1];
-    });
+    },samples);
     fs.writeFileSync(path.join(dir,'Faces.png'),Buffer.from(faces,'base64'));
   }finally{await browser.close()}
 }

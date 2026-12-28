@@ -21,7 +21,7 @@ module.exports=async function checkFace(){
     clips[id]=compileClip(raw);
   }
   let maxError=0,samples=0,peakShoulderTravel=0,minAreaRatio=Infinity,maxAreaRatio=0;
-  const garments=d.ids.map((id,i)=>/^(Maid_Dress|Maid_Bow|Reaper_Cape|Reaper_Ties|Reaper_Hood)$/.test(id)?i:-1).filter(i=>i>=0);
+  const garments=d.ids.map((id,i)=>/^(Maid_Dress|Maid_Bow)$/.test(id)?i:-1).filter(i=>i>=0);
   const area=(v,a,b,c)=>(v[2*b]-v[2*a])*(v[2*c+1]-v[2*a+1])-(v[2*b+1]-v[2*a+1])*(v[2*c]-v[2*a]);
   const px=ci.PixelsPerUnit;
   // Independently track a point inside each garment, then compare it to
@@ -44,15 +44,15 @@ module.exports=async function checkFace(){
     }
     throw Error('Missing garment surface '+id);
   }
-  const pins=['Maid_Dress','Reaper_Cape'].map(id=>[498,830].map(x=>attachment(id,x)));
+  const pins=[498,830].map(x=>attachment('Maid_Dress',x));
   function inspect(values,time=0,layers=[]){
     p.values.set(p.defaultValues);
     for(const [id,value] of Object.entries(values))p.values[p.ids.indexOf(id)]=value;
     m.update();
     const scene=rig.prepare({time,layers});
-    if(scene.arms.length!==2||scene.reaper!==Boolean(values.ParamOutfit))throw Error('Wrong arm rig');
+    if(scene.arms.length!==2||scene.reaper)throw Error('Wrong arm rig');
     for(const [side,{origin:[x,y]}] of scene.arms.entries()){
-      const [tx,ty]=pins[values.ParamOutfit][side]();
+      const [tx,ty]=pins[side]();
       const gap=Math.hypot(x-tx,y-ty);
       if(!(gap<12))throw Error('Shoulder offset '+[time,side,gap,layers[0]?.name]);
       maxShoulderOffset=Math.max(maxShoulderOffset,gap);
@@ -113,12 +113,12 @@ module.exports=async function checkFace(){
       if(partial>16)throw Error('Stuck lid '+name);
       const spec=reactions[name];
       const layers=spec?[{name,elapsed:time,amount:gestureAmount(time,clip.length,spec),returning:time>clip.length-spec.release}]:[];
-      inspect({...clips.Idle.sample(time),...pose,ParamOutfit:i%2,ParamEyeMode:(i>>1)%2},time,layers);
+      inspect({...clips.Idle.sample(time),...pose,ParamOutfit:0,ParamEyeMode:i%2},time,layers);
     }
   }
   for(const x of [-1,1])for(const y of [-1,1])for(const breath of [0,1])
     inspect({ParamAngleZ:-15*x,ParamAngleY:13*y,ParamBodyAngleZ:-5.9*x,ParamBreath:breath,
-      ParamEyeLOpen:0,ParamEyeROpen:0,ParamEyeMode:breath,ParamOutfit:breath});
+      ParamEyeLOpen:0,ParamEyeROpen:0,ParamEyeMode:breath,ParamOutfit:0});
   if(model===m)throw Error('Test mutated viewer');
   m.release();
   if(peakShoulderTravel<20)throw Error('Static shoulders');

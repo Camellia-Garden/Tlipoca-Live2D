@@ -5,9 +5,11 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {createServer}=require('../production/preview/serve.cjs');
 const {build,output}=require('../production/preview/build-offline.cjs');
-const dest=path.resolve(__dirname,'../reports/runtime-v20');
+const dest=path.resolve(__dirname,'../reports/runtime-v21');
 async function ready(page){
   await page.waitForFunction(()=>window.tlipoca?.player.state.time>.08,null,{timeout:12000});
+  assert.equal(await page.locator('#outfit, [data-id="ParamOutfit"]').count(),0);
+  assert.equal(await page.getByText(/^(衣装|死神装)$/).count(),0);
   const startup=await page.evaluate(()=>{
     const {player,model,snapshot}=tlipoca;
     const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl');
@@ -16,6 +18,16 @@ async function ready(page){
     gl.readPixels(Math.floor(canvas.width/2),Math.floor(s*(1770-18-482)),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
     const finite=snapshot().meshes.every(mesh=>mesh.vertices.every(Number.isFinite));
     window.original=model;player.stop();player.sample(0);
+    // A stale integration can still write the retained native outfit parameter.
+    // A single redraw must restore the maid layers before either renderer runs.
+    const p=model.parameters,index=p.ids.indexOf('ParamOutfit');
+    if(index<0||p.values[index]!==0)throw Error('Expected the maid outfit on startup');
+    p.values[index]=1;tlipoca.draw();
+    if(p.values[index]!==0||tlipoca.scene.reaper)throw Error('Outfit override escaped the preview lock');
+    for(const {id,opacity} of snapshot().meshes){
+      if(id.startsWith('Reaper_')&&opacity>.001||id.startsWith('Maid_')&&opacity<.999)
+        throw Error('Garment visible state '+id+' '+opacity);
+    }
     return {opaque:rgba[3]===255,finite,error:gl.getError()};
   });
   assert.deepEqual(startup,{opaque:true,finite:true,error:0});
@@ -66,50 +78,45 @@ async function check(){
         return pixels;
       };
       const offset=(x,y)=>4*(Math.floor(w/2+(x-666)*scale)+w*Math.floor(h/2+(403-y)*scale));
-      const stats=[];
-      for(const outfit of [0,1]){
-        select('ParamOutfit',outfit);
-        player.sample(0);
-        player.pause(false);
-        const start=read();
-        choose(1);
-        const stages=[];
-        for(let frame=1;frame<=12;frame++){
-          draw(.03);
-          const pixels=read();
-          let changed=0,red=0,drop=0;
-          for(let j=0;j<pixels.length;j+=4){
-            if(pixels[j]===start[j]&&pixels[j+1]===start[j+1]&&pixels[j+2]===start[j+2]&&pixels[j+3]===start[j+3])continue;
-            const x=666+(j/4%w-w/2)/scale,y=403-(Math.floor(j/4/w)-h/2)/scale;
-            if(x<510||x>661||y<392||y>547)throw Error('Outside eye '+x+','+y);
-            drop=Math.max(drop,start[j+3]-pixels[j+3]);
-            if(y>486&&x>550&&x<610&&pixels[j]>pixels[j+1]+70)red++;
-            changed++;
-          }
-          if(drop>1)throw Error('Eye alpha changed by '+drop);
-          stages.push({phase:tlipoca.eyePhase,changed,red,drop});
+      player.sample(0);
+      player.pause(false);
+      const start=read();
+      choose(1);
+      const stages=[];
+      for(let frame=1;frame<=12;frame++){
+        draw(.03);
+        const pixels=read();
+        let changed=0,red=0,drop=0;
+        for(let j=0;j<pixels.length;j+=4){
+          if(pixels[j]===start[j]&&pixels[j+1]===start[j+1]&&pixels[j+2]===start[j+2]&&pixels[j+3]===start[j+3])continue;
+          const x=666+(j/4%w-w/2)/scale,y=403-(Math.floor(j/4/w)-h/2)/scale;
+          if(x<510||x>661||y<392||y>547)throw Error('Outside eye '+x+','+y);
+          drop=Math.max(drop,start[j+3]-pixels[j+3]);
+          if(y>486&&x>550&&x<610&&pixels[j]>pixels[j+1]+70)red++;
+          changed++;
         }
-        const end=read();
-        if(end[offset(585,438)+1]<175||end[offset(581,489)+1]<115)throw Error('Missing catchlight');
-        if(stages[3].red>=stages.at(-1).red||stages[3].red<1||stages.at(-1).phase<.999)throw Error('Reveal '+JSON.stringify(stages));
-        choose(0);draw(.15);
-        const middle=tlipoca.eyePhase;
-        choose(1);
-        if(middle!==tlipoca.eyePhase||middle<=0||middle>=1)throw Error('Reverse jump');
-        draw(.05);
-        if(tlipoca.eyePhase<=middle)throw Error('Reverse failed');
-        choose(0);draw(.36);
-        if(!read().every((v,i)=>start[i]===v))throw Error('Eye did not return to baseline');
-        stats.push({outfit,stages});
+        if(drop>1)throw Error('Eye alpha changed by '+drop);
+        stages.push({phase:tlipoca.eyePhase,changed,red,drop});
       }
+      const end=read();
+      if(end[offset(585,438)+1]<175||end[offset(581,489)+1]<115)throw Error('Missing catchlight');
+      if(stages[3].red>=stages.at(-1).red||stages[3].red<1||stages.at(-1).phase<.999)throw Error('Reveal '+JSON.stringify(stages));
+      choose(0);draw(.15);
+      const middle=tlipoca.eyePhase;
+      choose(1);
+      if(middle!==tlipoca.eyePhase||middle<=0||middle>=1)throw Error('Reverse jump');
+      draw(.05);
+      if(tlipoca.eyePhase<=middle)throw Error('Reverse failed');
+      choose(0);draw(.36);
+      if(!read().every((v,i)=>start[i]===v))throw Error('Eye did not return to baseline');
       // A switch requested during the closed part of a wink waits for reopening.
       player.sample(1,'Wink',1);player.pause(false);choose(1);
       player.tick(0);player.tick(50);
       if(tlipoca.eyePhase!==0)throw Error('Wink interrupted');
       for(let i=2;i<32;i++)player.tick(50*i);
       if(tlipoca.eyePhase!==1||tlipoca.model!==model||player.state.action!=='Wink')throw Error('Wink recovery');
-      player.sample(0);choose(0);select('zoom',0);select('ParamOutfit',0);
-      return stats;
+      player.sample(0);choose(0);select('zoom',0);
+      return stages;
     });
     const facialPixels=await page.evaluate(require('./face-pixels.cjs'));
     console.log('Face pixels',facialPixels);
@@ -125,20 +132,20 @@ async function check(){
         const current=JSON.stringify(player.state),params=snapshot().params;
         if(tlipoca.layers.length!==1||tlipoca.layers[0].name!==name||tlipoca.layers[0].amount<.99)
           throw Error('Missing cue '+name);
-        for(const [outfit,eye] of [[0,0],[0,1],[1,1],[1,0]]){
-          select('ParamOutfit',outfit);select('ParamEyeMode',eye);
+        for(const eye of [1,0]){
+          select('ParamEyeMode',eye);
           const after=snapshot().params;
-          if(tlipoca.eyePhase!==eye||after.ParamOutfit!==outfit||JSON.stringify(player.state)!==current)
+          if(tlipoca.eyePhase!==eye||after.ParamOutfit!==0||JSON.stringify(player.state)!==current)
             throw Error('Switch interrupted '+name);
           for(const [k,v] of Object.entries(params)){
-            if(k!=='ParamOutfit'&&k!=='ParamEyeMode'&&after[k]!==v)throw Error('Changed '+k);
+            if(k!=='ParamEyeMode'&&after[k]!==v)throw Error('Changed '+k);
           }
           if(gl.getError()!==gl.NO_ERROR||model!==tlipoca.model)throw Error('Render '+name);
           result.combinations++;
         }
         result.actions.push(name);
       }
-      select('ParamOutfit',0);player.sample(0);
+      player.sample(0);
       const click=id=>document.getElementById(id).click();
       let now=0;
       const step=n=>{
@@ -160,7 +167,7 @@ async function check(){
       document.querySelector('[data-act="Sulky"]').click();step(89);
       if(!player.state.held)throw Error('Did not hold');
       const at=player.state.elapsed,before=snapshot().params;
-      select('ParamEyeMode',1);select('ParamOutfit',1);step(13);
+      select('ParamEyeMode',1);step(13);
       if(tlipoca.eyePhase!==1||at!==player.state.elapsed||before.ParamBreath===snapshot().params.ParamBreath)
         throw Error('Held expression froze breathing or eye mode');
       for(const hug of ['Spin','Cuddle','Dream','Sulky']){
@@ -215,23 +222,20 @@ async function check(){
       }
       step(118);
       if(tlipoca.layers.length||player.state.action)throw Error('Stale action');
-      // Read real composited pixels during hand-off, with both costumes.
+      // Read real composited pixels during hand-off.
       result.minAlpha=255;
-      for(const o of [0,1]){
-        select('ParamOutfit',o);
-        for(const t of [0,.07,.13,.18,.23,.38,.58,.83,1.2,2,3.6,4.45,4.51]){
-          player.sample(t,'Shy',t);
-          const m=Math.min(canvas.width/1402,canvas.height/1842);
-          const w=Math.floor(m*330),h=Math.floor(m*620),data=new Uint8Array(w*h*4);
-          gl.readPixels(Math.floor(canvas.width/2-w/2),Math.floor(52*m),w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);
-          for(let i=3;i<data.length;i+=4)result.minAlpha=Math.min(result.minAlpha,data[i]);
-          if(result.minAlpha<245||gl.getError()!==gl.NO_ERROR)throw Error('Garment gap '+[o,t,result.minAlpha]);
-        }
+      for(const t of [0,.07,.13,.18,.23,.38,.58,.83,1.2,2,3.6,4.45,4.51]){
+        player.sample(t,'Shy',t);
+        const m=Math.min(canvas.width/1402,canvas.height/1842);
+        const w=Math.floor(m*330),h=Math.floor(m*620),data=new Uint8Array(w*h*4);
+        gl.readPixels(Math.floor(canvas.width/2-w/2),Math.floor(52*m),w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);
+        for(let i=3;i<data.length;i+=4)result.minAlpha=Math.min(result.minAlpha,data[i]);
+        if(result.minAlpha<245||gl.getError()!==gl.NO_ERROR)throw Error('Garment gap '+[t,result.minAlpha]);
       }
-      player.sample(0);select('ParamEyeMode',0);select('ParamOutfit',0);
+      player.sample(0);select('ParamEyeMode',0);
       return result;
     });
-    assert.equal(duet.combinations,castNames.length*4);
+    assert.equal(duet.combinations,castNames.length*2);
     const results=[];
     for(const sample of [[0],[1.74],[2.16],[2.24],[9.83],[2.38],[8,'Listen',1.4],
       [15,'Look',1.3],[16,'Look',5.6],[19,'Wink',.88],[32]]){
@@ -240,23 +244,21 @@ async function check(){
         player.sample(...args);
         const base=snapshot(),clock=JSON.stringify(player.state);
         const output=[];
-        for(const [o,e] of [[0,0],[0,1],[1,1],[1,0],[0,0]]){
-          for(const [id,value] of [['ParamOutfit',o],['ParamEyeMode',e]]){
-            document.querySelector('[data-id="'+id+'"] button[value="'+value+'"]').click();
-          }
+        for(const e of [0,1,0]){
+          document.querySelector('[data-id="ParamEyeMode"] button[value="'+e+'"]').click();
           const now=snapshot();
           if(tlipoca.model!==window.original||model!==window.original||clock!==JSON.stringify(player.state))throw Error('reset');
-          const expected={...base.params,ParamOutfit:o,ParamEyeMode:e};
+          const expected={...base.params,ParamOutfit:0,ParamEyeMode:e};
           for(const [id,v] of Object.entries(now.params))if(v!==expected[id])throw Error('pose changed '+id);
           const lids={Lid_Left:1-expected.ParamEyeLOpen,Lid_Right:(1-e)*(1-expected.ParamEyeROpen),
             Lid_Twin:e*(1-expected.ParamEyeROpen),Eye_Normal:1-e,Eye_Split:e};
           for(const [i,{id,vertices,opacity}] of now.meshes.entries()){
             if(!vertices.every((v,k)=>v===base.meshes[i].vertices[k]))throw Error('vertices changed '+id);
-            const target=id.startsWith('Maid_')?1-o:id.startsWith('Reaper_')?o:lids[id]??1;
+            const target=id.startsWith('Reaper_')?0:lids[id]??1;
             // Core snaps values close to keyforms to the endpoint.
             if(!(Math.abs(opacity-target)<.001))throw Error(id+' '+target+' vs '+opacity);
           }
-          output.push({o,e,left:expected.ParamEyeLOpen,right:expected.ParamEyeROpen});
+          output.push({e,left:expected.ParamEyeLOpen,right:expected.ParamEyeROpen});
         }
         return output;
       },sample);
@@ -268,10 +270,9 @@ async function check(){
     const getState=()=>page.evaluate(()=>tlipoca.snapshot());
     assert.deepEqual(await getState(),initial);
     await page.evaluate(()=>tlipoca.player.sample(0));
-    for(const [o,e] of [[0,0],[0,1],[1,1],[1,0]]){
-      await page.locator('[data-id="ParamOutfit"] button[value="'+o+'"]').click();
+    for(const e of [1,0]){
       await page.locator('[data-id="ParamEyeMode"] button[value="'+e+'"]').click();
-      await page.screenshot({path:path.join(dest,'model-'+o+e+'.png')});
+      await page.screenshot({path:path.join(dest,'model-'+e+'.png')});
     }
     const before=await getState();
     await page.getByText('面部',{exact:true}).click();
@@ -307,17 +308,20 @@ async function check(){
       if(player.state.action!=='Wink')throw Error('tap');
       step(10);
       const current=JSON.stringify(player.state);
-      document.querySelector('[data-id="ParamOutfit"] button[value="0"]').click();
       document.querySelector('[data-id="ParamEyeMode"] button[value="1"]').click();
-      if(current!==JSON.stringify(player.state))throw Error('live switch');
+      if(current!==JSON.stringify(player.state)||snapshot().params.ParamEyeMode!==1||snapshot().params.ParamOutfit!==0)
+        throw Error('live switch');
       player.pause(true);
       return {afterGap,follow:follow.ParamEyeBallX,reset:reset.ParamEyeBallX,elapsed:player.state.elapsed};
     });
     assert(timing.afterGap>0&&timing.afterGap<=.1&&timing.follow>.9&&Math.abs(timing.reset)<.05&&timing.elapsed>.4,JSON.stringify(timing));
     await page.setViewportSize({width:390,height:844});
     await page.getByText('三眼',{exact:true}).click();
-    await page.getByText('死神装',{exact:true}).click();
+    assert.equal(await page.locator('[data-id="ParamOutfit"]').count(),0);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.screenshot({path:path.join(dest,'phone-face.png')});
+    await page.getByText('半身',{exact:true}).click();
+    assert.equal(await page.evaluate(()=>tlipoca.snapshot().params.ParamOutfit),0);
     await page.screenshot({path:path.join(dest,'phone.png')});
     // Exercise several idle cycles without forcing the GPU to render 18,000 frames.
     const autoplay=await page.evaluate(async()=>{
@@ -369,7 +373,6 @@ async function check(){
         await local.goto(pathToFileURL(file).href,{waitUntil:'commit'});
         await local.waitForURL(pathToFileURL(output).href);
         assert.deepEqual(await ready(local),initial);
-        await local.getByText('死神装',{exact:true}).click();
         await local.evaluate(()=>tlipoca.player.pause(false));
         await local.getByText('三眼',{exact:true}).click();
         const phase=await local.evaluate(()=>{
@@ -382,7 +385,7 @@ async function check(){
         assert(phase[0]>0&&phase[0]<1&&phase[1]===1);
         await local.getByText('歪头听',{exact:true}).click();
         const {params,action}=await local.evaluate(()=>({params:tlipoca.snapshot().params,action:tlipoca.player.state.action}));
-        assert.equal(params.ParamOutfit,1);assert.equal(params.ParamEyeMode,1);assert.equal(action,'Listen');
+        assert.equal(params.ParamOutfit,0);assert.equal(params.ParamEyeMode,1);assert.equal(action,'Listen');
         await local.getByText('抱紧',{exact:true}).click();
         await local.evaluate(()=>{for(let i=1;i<=28;i++)tlipoca.player.tick(400+i*50)});
         assert.equal(await local.evaluate(()=>tlipoca.layers[0]?.name),'Cuddle');
@@ -392,7 +395,7 @@ async function check(){
     assert.deepEqual(errors,[]);
     const result={meshCount:initial.meshes.length,vertexCount:initial.meshes.reduce((n,m)=>n+m.vertices.length/2,0),face,facialPixels,ghostCoverage,geometry,timing,eyeCheck,duet,autoplay,results,errors};
     fs.writeFileSync(path.join(dest,'verification.json'),JSON.stringify(result,null,2));
-    console.log('PASS',result.meshCount,'meshes',result.vertexCount,'vertices',results.length*5,'states',geometry,timing);
+    console.log('PASS',result.meshCount,'meshes',result.vertexCount,'vertices',results.reduce((n,r)=>n+r.states.length,0),'states',geometry,timing);
   }finally{if(browser)await browser.close();server.close()}
 }
 check().catch(error=>{console.error(error);process.exitCode=1});

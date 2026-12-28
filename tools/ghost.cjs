@@ -5,7 +5,6 @@ module.exports=async function ghostCoverage(){
   const {model,player,draw}=tlipoca,info=model.canvasinfo;
   const c=document.querySelector('canvas'),gl=c.getContext('webgl');
   const base=gl.getParameter(gl.CURRENT_PROGRAM),elements=gl.drawElements;
-  const select=o=>document.querySelector('[data-id="ParamOutfit"] button[value="'+o+'"]').click();
   const result={frames:0,probes:0,blocked:0,hand:0};
   function check(label){
     const p=tlipoca.scene.spirit;
@@ -103,7 +102,7 @@ module.exports=async function ghostCoverage(){
   // Read the actual camera uniforms and the two opaque kitten passes.
   // Changing the size of the weapon must not change the portrait scale.
   const uniform=id=>gl.getUniform(base,gl.getUniformLocation(base,id));
-  result.lockedFrames=0;result.catFrames=0;result.emergence=[];
+  result.lockedFrames=0;result.catFrames=0;
   function checkStaging(){
     player.sample(0);
     const view=()=>[...uniform('scale'),...uniform('center')].join(',');
@@ -146,12 +145,11 @@ module.exports=async function ghostCoverage(){
         }
         area.push(changed);
       }
-      result.emergence.push(area);
+      result.emergence=area;
       if(area[0]||!area[1]||area[1]>.22*area[5]||area[2]>.65*area[5]||area[4]<area[5]*.78||
         area.slice(1,5).some((v,i)=>v<=area[i]))throw Error('Abrupt cat reveal '+area);
     }finally{gl.drawArrays=arrays}
   }
-  result.visible=[];
   const refs=(await (await fetch('Tlipoca.model3.json')).json()).FileReferences.Motions;
   const lengths={};
   for(const id of Object.keys(tlipoca.reactions))lengths[id]=(await (await fetch(refs[id][0].File)).json()).Meta.Duration;
@@ -182,39 +180,35 @@ module.exports=async function ghostCoverage(){
       throw Error('Incomplete recovery '+[manual,count]);
     return count;
   }
-  result.sighs=[];
-  for(const o of [0,1]){
-    select(o);
-    checkStaging();
-    const fractions=[5,5.81,6.21,6.78,7.63,8.42,9.37,10.48,11.68,11.9,13.32].map(visibleFraction);
-    result.visible.push(fractions);
-    if(fractions[0]<.8||fractions.at(-1)<.8||fractions.slice(1,-1).some(v=>v<.33||v>.61))
-      throw Error('Scythe shelter '+JSON.stringify(result.visible));
-    result.sighs.push([checkRelief(false),checkRelief(true)]);
-    player.sample(13,'Reap',13);
-    check([o,'Reap',13,'sigh']);
-    for(const [id,t,k] of [['Happy',3.41,'shine'],['Happy',5.54,'content'],['Vow',2,'pledge'],['Vow',2,'content']]){
-      player.sample(t,id,t);
-      if(tlipoca.scene.spirit.weight(k)<.82)throw Error('Missing companion cue '+[o,id,t,k]);
-    }
-    for(const id of ['Vow','Happy','Shy','Grab','Pat','Fluster','Dismay','Cuddle','Spin','Sulky','Dream','Reach']){
-      for(const t of [.37,.58,.71,.82,.96,1.15,1.42,2.24,2.48,2.73,3.94,lengths[id]*.48,...[1.58,1.24,.94,.71,.51,.27].map(v=>lengths[id]-v)]){
-        player.sample(t,id,t);
-        check([o,id,t]);
-      }
-    }
-    player.sample(0,'Cuddle',2.3);player.state.hold=true;
-    let now=0;
-    for(const id of ['Sulky','Cuddle','Shy','Grab','Pat','Fluster','Sleep','Dream','Dismay','Reach','Cuddle']){
-      player.play(id);
-      for(let i=0;i<33;i++){
-        player.tick(now+=50);
-        if(i%3===1)check([o,id,i,'switch']);
-      }
-    }
-    player.state.hold=false;
+  checkStaging();
+  const fractions=[5,5.81,6.21,6.78,7.63,8.42,9.37,10.48,11.68,11.9,13.32].map(visibleFraction);
+  result.visible=fractions;
+  if(fractions[0]<.8||fractions.at(-1)<.8||fractions.slice(1,-1).some(v=>v<.33||v>.61))
+    throw Error('Scythe shelter '+JSON.stringify(result.visible));
+  result.sighs=[checkRelief(false),checkRelief(true)];
+  player.sample(13,'Reap',13);
+  check(['Reap',13,'sigh']);
+  for(const [id,t,k] of [['Happy',3.41,'shine'],['Happy',5.54,'content'],['Vow',2,'pledge'],['Vow',2,'content']]){
+    player.sample(t,id,t);
+    if(tlipoca.scene.spirit.weight(k)<.82)throw Error('Missing companion cue '+[id,t,k]);
   }
-  select(0);player.sample(0);
+  for(const id of ['Vow','Happy','Shy','Grab','Pat','Fluster','Dismay','Cuddle','Spin','Sulky','Dream','Reach']){
+    for(const t of [.37,.58,.71,.82,.96,1.15,1.42,2.24,2.48,2.73,3.94,lengths[id]*.48,...[1.58,1.24,.94,.71,.51,.27].map(v=>lengths[id]-v)]){
+      player.sample(t,id,t);
+      check([id,t]);
+    }
+  }
+  player.sample(0,'Cuddle',2.3);player.state.hold=true;
+  let now=0;
+  for(const id of ['Sulky','Cuddle','Shy','Grab','Pat','Fluster','Sleep','Dream','Dismay','Reach','Cuddle']){
+    player.play(id);
+    for(let i=0;i<33;i++){
+      player.tick(now+=50);
+      if(i%3===1)check([id,i,'switch']);
+    }
+  }
+  player.state.hold=false;
+  player.sample(0);
   if(result.blocked||!result.hand||result.probes<50000)throw Error(JSON.stringify(result));
   return result;
 };

@@ -36,13 +36,13 @@ module.exports=async function measure(){
     throw Error('Landmark outside mesh '+id+' '+x+','+y);
   }
   const left=pin('Eye_Normal',581,461),right=pin('Eye_Fixed',753,470),chin=pin('Face_Base',663,622),
-    mouth=pin('Mouth',664,574),collar=pin('Maid_Bow',663,758),hood=pin('Reaper_Hood',663,758),
+    mouth=pin('Mouth',664,574),collar=pin('Maid_Bow',663,758),
     hem=pin('Maid_Dress',665,1745);
   const dist=([x,y],[u,v])=>Math.hypot(x-u,y-v);
   const lengths=()=>{
     const a=left(),b=right(),c=chin();
     return {eyeSpan:dist(a,b),eyeChin:dist([(a[0]+b[0])/2,(a[1]+b[1])/2],c),
-      mouthChin:dist(mouth(),c),chinCollar:dist(c,collar()),chinHood:dist(c,hood())};
+      mouthChin:dist(mouth(),c),chinCollar:dist(c,collar())};
   };
   const base=lengths(),peakPercent={},rise={},samples={};
   for(const [name,get] of Object.entries({chin,collar,hem})){

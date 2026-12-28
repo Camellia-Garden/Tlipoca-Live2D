@@ -535,7 +535,14 @@ async function start(){
   function buffer(data,type=gl.ARRAY_BUFFER){
     const b=gl.createBuffer();gl.bindBuffer(type,b);gl.bufferData(type,data,gl.STATIC_DRAW);return b;
   }
-  model.update();
+  // The source model keeps both costumes. Apply the preview's fixed
+  // costume before Cubism evaluates any mesh or attachment.
+  const outfit=p.ids.indexOf('ParamOutfit');
+  function updateModel(){
+    if(outfit>=0)p.values[outfit]=0;
+    model.update();
+  }
+  updateModel();
   const ci=model.canvasinfo,units=ci.PixelsPerUnit;
   const kinds={Eye_Normal:1,Eye_Fixed:2,Eye_Split:3,Lid_Right:4,Lid_Left:5,Lid_Twin:6,Brow_A:7,Brow_B:8};
   // Compute the UV mapping from each mesh, so rotating a texture in the atlas is safe.
@@ -607,7 +614,7 @@ async function start(){
       eyePhase+=Math.max(-step,Math.min(step,target-eyePhase));
     }
     gl.uniform1f(phase,eyePhase);
-    model.update();
+    updateModel();
     const scene=activeScene=cast.prepare(cue);
     sleeves(scene,dt,!!nextCue?.seek);
     scene.spirit.blink*=1-p.values[rightOpen];

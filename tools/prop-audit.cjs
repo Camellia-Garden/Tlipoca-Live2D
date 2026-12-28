@@ -1,8 +1,8 @@
 // Run against an existing offline build. Override sample times in seconds, e.g.
 // node tools/prop-audit.cjs --happy=1.8,2,2.2 --reap=1,1.5,2 --switch=.3,.7,1.1
 // Compare the same poses at 60 Hz with a previous build:
-// node tools/prop-audit.cjs --html=reports/runtime-v20/v19.html --tag=v19 --baseline --stride=1
-// node tools/prop-audit.cjs --tag=v20 --stride=1
+// node tools/prop-audit.cjs --html=reports/runtime-v21/v20.html --tag=v20 --baseline --stride=1
+// node tools/prop-audit.cjs --tag=v21 --stride=1
 const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -16,7 +16,7 @@ const {values}=parseArgs({options:{
 if(!/^[\w-]*$/.test(values.tag))throw Error('Invalid tag');
 const stride=Number(values.stride);
 if(!Number.isInteger(stride)||stride<1)throw Error('Expected a positive pixel sampling interval in frames');
-const out=path.resolve(__dirname,'../reports/runtime-v20');
+const out=path.resolve(__dirname,'../reports/runtime-v21');
 const file=name=>path.join(out,'prop-'+(values.tag?values.tag+'-':'')+name);
 const schedule={
   Happy:[1.2,1.55,1.72,1.88,2.04,2.22,2.41,2.58,2.76,2.94,3.1,3.24,3.4,3.58,3.76,3.92,4.12,4.33,4.58,5.53],
@@ -61,12 +61,11 @@ function instrumentSkin(){
   };
 }
 
-async function capture({first,outfit,schedule,stride}){
-  const {player,draw,model}=window.tlipoca;
+async function capture({first,schedule,stride}){
+  const {player,draw}=window.tlipoca;
   const c=document.querySelector('canvas'),gl=c.getContext('webgl');
   player.stop();player.state.auto=false;player.state.follow=false;
   c.style.cssText='width:400px;height:526px';
-  model.parameters.values[model.parameters.ids.indexOf('ParamOutfit')]=outfit;
   player.sample(0);
   const {width:w,height:h}=c,base=gl.getParameter(gl.CURRENT_PROGRAM);
   // Discover both glTF skin index buffers once. The side is the shoulder
@@ -182,7 +181,8 @@ async function capture({first,outfit,schedule,stride}){
       if(frame)clock++;
       if(!frame&&switched)draw();
       else player.tick(1000*clock/hz);
-      const {arms,kitten,weapon}=tlipoca.scene;
+      const {arms,kitten,weapon,reaper}=tlipoca.scene;
+      if(reaper)throw Error('Costume changed during '+name);
       const t=frame/hz;
       const row={t,arms:arms.map(joints)};
       if(kitten)row.cat=[kitten.cx,kitten.cy,kitten.rise,kitten.nest];
@@ -226,13 +226,12 @@ async function capture({first,outfit,schedule,stride}){
 // Exercise the reset button during contact, the finger orbit and the hold.
 // Like capture(), advance the real animation clock at 60 Hz.
 function checkReset(){
-  const {player,model}=window.tlipoca;
+  const {player}=window.tlipoca;
   player.stop();player.state.auto=false;
   const gl=document.querySelector('canvas').getContext('webgl');
   const cuts={Happy:[1.82,2.32,2.86,3.19,4.12,5.84],Reap:[1.45,2.12,2.48,2.9,3.4,6.53]};
   const results=[];
-  for(const outfit of [0,1])for(const [id,times] of Object.entries(cuts))for(const at of times){
-    model.parameters.values[model.parameters.ids.indexOf('ParamOutfit')]=outfit;
+  for(const [id,times] of Object.entries(cuts))for(const at of times){
     player.sample(0);player.play(id);
     let frame=0;
     for(;frame<=Math.round(at*60);frame++)player.tick(frame*1000/60);
@@ -250,7 +249,7 @@ function checkReset(){
     const scene=tlipoca.scene;
     if(gl.getError()||scene.weapon||scene.kitten||scene.pickup||player.state.action)
       throw Error('Stale prop or drawing error on reset '+id+' '+at);
-    results.push({outfit,id,at,maxStep});
+    results.push({id,at,maxStep});
   }
   return results;
 }
@@ -298,11 +297,11 @@ async function main(){
       angles:'Degrees. Bend is elbow-wrist to wrist-knuckles in 3D. Tip is projected index relative to wrist in shoulder coordinates. Relative tip angle is the unwrapped bearing span.',
       support:'Columns with visible kitten belly within two pixels above the right hand.',
       right:{},runs:{},returns:{}};
-    for(const outfit of [0,1])for(const first of ['Happy','Reap']){
-      const {w,h,hz,stages}=await page.evaluate(capture,{first,outfit,schedule,stride});
+    for(const first of ['Happy','Reap']){
+      const {w,h,hz,stages}=await page.evaluate(capture,{first,schedule,stride});
       Object.assign(report,{w,h,hz});
       for(const {name,rows,jpg,returnRows} of stages){
-        const key=(outfit?'reaper-':'maid-')+name;
+        const key='maid-'+name;
         fs.writeFileSync(file(key+'.jpg'),Buffer.from(jpg,'base64'));
         report.runs[key]=rows;
         if(returnRows)report.returns[key]=returnRows;
