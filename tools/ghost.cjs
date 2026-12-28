@@ -155,6 +155,34 @@ module.exports=async function ghostCoverage(){
   const refs=(await (await fetch('Tlipoca.model3.json')).json()).FileReferences.Motions;
   const lengths={};
   for(const id of Object.keys(tlipoca.reactions))lengths[id]=(await (await fetch(refs[id][0].File)).json()).Meta.Duration;
+  // A release must finish stowing the scythe before the one visible sigh.
+  // Inspect both a normal motion and the reset from the held grip.
+  function checkRelief(manual){
+    const step=.06;
+    let count=0,started=false,finished=false,previous=0;
+    if(manual){
+      player.sample(0,'Reap',lengths.Reap*.48);
+      document.querySelector('#reset').click();
+    }
+    for(let i=0;i<=48;i++){
+      if(manual)player.tick(i*step*1000);
+      else player.sample(i*step,'Reap',lengths.Reap-2.7+i*step);
+      const {spirit:p,weapon:w}=tlipoca.scene;
+      const relief=p.weight('relief'),breath=p.weight('exhale');
+      if(relief&&(w?.blade||w?.handle||w?.spool))throw Error('Relief before the scythe disappeared');
+      if(relief>.8){
+        const phase=breath/relief;
+        if(finished||phase<previous)throw Error('Repeated sigh');
+        started=true;previous=phase;
+        if(phase>.12&&phase<.86)count++;
+      }else if(started)finished=true;
+    }
+    const {spirit:p}=tlipoca.scene;
+    if(!finished||count<4||p.behind||p.weight('fright')||p.weight('relief')||p.weight('exhale'))
+      throw Error('Incomplete recovery '+[manual,count]);
+    return count;
+  }
+  result.sighs=[];
   for(const o of [0,1]){
     select(o);
     checkStaging();
@@ -162,6 +190,9 @@ module.exports=async function ghostCoverage(){
     result.visible.push(fractions);
     if(fractions[0]<.8||fractions.at(-1)<.8||fractions.slice(1,-1).some(v=>v<.33||v>.61))
       throw Error('Scythe shelter '+JSON.stringify(result.visible));
+    result.sighs.push([checkRelief(false),checkRelief(true)]);
+    player.sample(13,'Reap',13);
+    check([o,'Reap',13,'sigh']);
     for(const [id,t,k] of [['Happy',3.41,'shine'],['Happy',5.54,'content'],['Vow',2,'pledge'],['Vow',2,'content']]){
       player.sample(t,id,t);
       if(tlipoca.scene.spirit.weight(k)<.82)throw Error('Missing companion cue '+[o,id,t,k]);

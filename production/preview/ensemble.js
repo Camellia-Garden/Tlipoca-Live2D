@@ -254,7 +254,12 @@ export function createCast(model,regions,reactions,emit,rig){
     const lean=41*smooth((rise-.15)/.32)*smooth((.89-rise)/.29);
     const liftX=(sleeve.wx-110)*(1-free)+(hand.wx+181)*free-lean;
     const up=smooth((rise-.60)/.40);
-    const reachY=(sleeve.wy+229-387*rise)*(1-up)+(hand.wy-40)*up;
+    // Once the rump clears the sleeve, follow the supporting knuckles.
+    // As the hand turns around the flank the other wrist takes over.
+    const support=smooth((rise-.62)/.29)*smooth((.866-amount)/.108);
+    const seat=hand.wy-40;
+    const palm=seat+(sleeve.gy-135-seat)*support;
+    const reachY=(sleeve.wy+229-387*rise)*(1-up)+palm*up;
     const liftY=(reachY+y+Math.hypot(reachY-y,43))*.5;
     const cx=liftX+(x-liftX)*nest,cy=liftY+(y-liftY)*nest;
     const angle=-.045+.034*Math.sin(t*2.35)*nest+.097*Math.sin(Math.PI*rise);

@@ -67,12 +67,21 @@ function trajectory(layer,scene,body,head,home,reactions){
   const ramp=(start,span)=>spiritEase((elapsed-start)/span);
   const recoil=ramp(4.61,.34),scared=ghost==='fright'?recoil*spiritEase(a/.63):0;
   const hide=ghost==='fright'?ramp(5.25,.52)*spiritEase((a-.21)/.53):0;
+  // The handle disappears at .57 on the return. Wait another beat, then
+  // take one breath on the way home. A held pose has no running timer.
+  const settleFear=ghost==='fright'?spiritEase((.54-a)/.22):0;
+  const relief=recoil*settleFear*spiritEase(a/.10);
+  const breath=spiritEase((.40-a)/.385);
   const delight=ramp(4.42,.82)*(1-ramp(6.89,.82))+ramp(8.32,.82);
   const nod=ramp(1.22,.64)*(1-ramp(2.13,.7))+.72*ramp(4.18,.53)*(1-ramp(4.94,.71));
   const weight=k=>{
     if(ghost==='adoring')return mood*(k==='shine'?1-delight:k==='content'?delight:0);
     if(ghost==='pledge')return mood*(k==='content'?nod:k==='pledge'?1:0);
-    if(ghost==='fright')return scared*(k==='surprised'?1-hide:k==='fright'?hide:0);
+    if(ghost==='fright'){
+      if(k==='relief')return relief;
+      if(k==='exhale')return relief*breath;
+      return scared*(1-settleFear)*(k==='surprised'?1-hide:k==='fright'?hide:0);
+    }
     return mood*((ghost===k?1-settle:0)+(k==='content'?settle:0));
   };
   const pat=gesture==='pat',caught=gesture==='catch';
@@ -141,13 +150,18 @@ function trajectory(layer,scene,body,head,home,reactions){
     y=mix(y,end[1],f)+(nap?-71:caught?-108:26)*travel;
     if(nap)x+=travel*133;
   }
-  const rotation=f*tilt+.036*sin(2.2*t),scale=mix(1,size,f);
-  const squeeze=.105*travel-(pat ? .064*beat:0)+.10*dizzy*sin(8.2*t)+.065*puff;
+  // Rise a little on the inhale, soften and sink on the exhale. The tail
+  // follows the body instead of sharing the same squash and stretch.
+  y+=relief*(-47+124*breath);
+  const rotation=f*tilt+.036*sin(2.2*t)+relief*(.19*breath-.075),scale=mix(1,size,f);
+  const squeeze=.105*travel-(pat ? .064*beat:0)+.10*dizzy*sin(8.2*t)+.065*puff+relief*(.055-.135*breath);
   const sx=scale*(1-squeeze),sy=scale*(1+squeeze*.72-.33*dozy);
   const c=Math.cos(rotation),s=Math.sin(rotation);
   const relative=([px,py])=>[((px-x)*c+(py-y)*s)/sx,((py-y)*c-(px-x)*s)/sy];
   const lock=spiritEase((a-.72)/.24);
   const tail=[11+25*sin(2.92*t-.75)+travel*37,265+9*sin(3*t-.5)];
+  tail[0]+=relief*(27-52*breath);
+  tail[1]-=relief*26*Math.sin(breath*Math.PI);
   const held=grip||cuff?body.point(left.gx+9,left.gy+4):body.point(right.gx-12,right.gy+20);
   const [tx,ty]=relative(held);
   if(grip||cuff||hug||caught){
@@ -180,6 +194,9 @@ export function spiritSurface(){
     const proud=weight('proud'),tear=weight('teary');
     const shine=weight('shine'),content=weight('content'),gloom=weight('gloom'),
       surprise=weight('surprised'),squint=weight('squint'),nervous=weight('nervous');
+    // Normalize by this pose's contribution so blending out into another
+    // gesture fades the puff in place rather than running it backwards.
+    const relief=weight('relief'),breath=relief?weight('exhale')/relief:0;
     g.resetTransform();g.clearRect(0,0,480,640);g.translate(240,216);g.scale(1.25,1.25);
     g.lineJoin=g.lineCap='round';
     const bob=Math.sin(t*3.4),lag=Math.sin(2.92*t-1.4);
@@ -237,7 +254,7 @@ export function spiritSurface(){
     path('M-6 -7 Q0 -10 6 -6 L7 6 Q-1 10 -7 6Z','#f3bdc3','#bc878b',2.3);
     g.restore();
     g.save();g.translate(-26+26*hug+32*grip+13*shy+77*fear,-35+6*hug+14*dozy+8*grip+7*fear);
-    g.rotate(.04-.08*hug+.15*shy);
+    g.rotate(.04-.08*hug+.15*shy+.058*relief);
     if(puff||shy){
       g.globalAlpha=puff;
       oval(0,-8,36,9,'#e6dcdf',.03);
@@ -250,7 +267,7 @@ export function spiritSurface(){
     for(const d of [-1,1]){
       g.save();g.translate((46-9*shy-14*fear)*d,0);
       const wink=d===1?blink:0;
-      const curve=content+dozy+gloom+squint+wink+proud+fear;
+      const curve=content+dozy+gloom+squint+wink+proud+fear+relief;
       const radius=1-.86*curve-.8*surprise-.72*puff-.55*shy;
       // The long axis swings down into a curved lid. Sharp and spiral
       // expressions grow from the same pupil, without replacing its sprite.
@@ -272,6 +289,11 @@ export function spiritSurface(){
       if(proud>0){
         g.globalAlpha=proud;g.rotate(-d*.23);
         path('M-14 -21 Q0 -26 15 -23',null,ink,3.4);
+      }
+      if(relief>0){
+        g.save();g.globalAlpha=relief;g.rotate(d*(.41-.25*breath));
+        path('M-14 -24 Q0 -19 14 -23',null,'#968889',3);
+        g.restore();
       }
       if(tear>0){
         g.globalAlpha=tear;
@@ -322,6 +344,25 @@ export function spiritSurface(){
       }
       g.globalAlpha=Math.min(1,speak);
       if(surprise+dizzy>0)oval(0,29,5*(surprise+dizzy),7*(surprise+dizzy),'#b67b79');
+    }
+    if(relief>0){
+      g.save();
+      g.globalAlpha=relief;
+      const puffOut=Math.sin(Math.PI*breath);
+      oval(-4,28,9+3*puffOut,4+8*puffOut,'#876c70');
+      oval(-4,31,6,2+3*puffOut,'#e9b1ac');
+      // A single bead slips down the temple as the tension leaves.
+      g.save();g.globalAlpha*=1-spiritEase((breath-.42)/.54);
+      g.translate(108,-21+47*breath);g.rotate(-.16);
+      path('M0 -24 C-7 -10 -15 -4 -15 6 A15 15 0 0 0 15 6 C15 -4 7 -10 0 -24Z','#b3dfea','#759ba9',2.7);
+      oval(-6,4,3.2,6,'#fff',.28);g.restore();
+      if(breath>0&&breath<1){
+        g.globalAlpha*=spiritEase(breath/.17)*(1-spiritEase((breath-.70)/.30));
+        g.translate(-34-82*breath,40+42*breath-30*breath*breath);
+        g.scale(.34+.72*breath,.34+.72*breath);g.rotate(-.18);
+        path('M33 -9 Q17 -10 10 -16 C-5 -39 -40 -22 -35 -2 C-51 14 -25 36 -10 23 C7 29 18 12 16 4Z','#fffdfa','#b399a2',3);
+      }
+      g.restore();
     }
     g.restore();return surface;
   };

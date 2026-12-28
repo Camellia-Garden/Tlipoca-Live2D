@@ -225,7 +225,11 @@ export function createPlayer(model,motions,draw,reactions={}){
       // A kitten at cheek height travels farther than one just peeking
       // above the cuff. Leave time to lower it before dropping the arms.
       const lifted=source.reduce((s,c)=>s+(c.name==='Happy'?c.mix*c.amount:0),0);
-      release=releaseLength=1.3+1.6*lifted;
+      // A startled companion needs time to peek out and exhale after
+      // the shaft is gone. An interrupted wind-up has no recovery beat.
+      const startled=source.reduce((s,c)=>s+(c.name==='Reap'?
+        c.mix*c.amount*ease((c.elapsed-4.61)/.34):0),0);
+      release=releaseLength=1.3+1.6*lifted+1.24*startled;
       state.action='';state.elapsed=0;state.held=false;next=state.time+15;
       if(state.paused)pause(false);else sync();
     }

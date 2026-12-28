@@ -95,9 +95,9 @@ function handPose(name,s,t,shoulder,bend,base,result){
       [.49,.95,.27,.1],[.64,.88,-.04,.25],[.78,.81,-.12,.35],
       [.88,.77,-.04,-.17],[1,.66,.50,-.70]
     ]:[
-      [0,-.64,.4,.48],[.19,-.54,.165,.67],[.285,-.53,.109,.685],
-      [.38,-.475,.142,.7],[.5,-.495,.15,.69],[.63,-.56,.114,.65],
-      [.735,-.693,-.06,.51],[.86,-.80,-.365,.37],[.935,-.72,-.45,-.16],[1,-.61,-.40,-.78]
+      [0,-.64,.4,.48],[.19,-.51,.107,.66],[.285,-.49,.115,.69],
+      [.38,-.44,.125,.72],[.49,-.45,.156,.735],[.57,-.52,.21,.67],
+      [.65,-.655,.107,.59],[.743,-.739,-.045,.497],[.86,-.80,-.365,.37],[.935,-.72,-.45,-.16],[1,-.61,-.40,-.78]
     ],t);
     target.splice(0,3,...guide);
   }
@@ -108,10 +108,17 @@ function handPose(name,s,t,shoulder,bend,base,result){
     // smaller displaced loop so it never has to draw the full circle.
     const phase=2*Math.PI*ease((t-.2)/.30)-Math.PI/2;
     const pull=name==='blade'?ease((t-.56)/.127)*ease((.90-t)/.16):0;
-    const goal=left?[.72,.47,.68]:[
+    let goal=left?[.72,.47,.68]:[
       -.78+.10*pull+(.66+.37*Math.cos(phase))*circle,
       -.54-.23*pull-(.43-.15*Math.sin(phase))*circle,
       .32+.145*pull+(.14+.28*Math.sin(phase))*circle];
+    if(name==='blade'&&left){
+      const reach=ease((t-.045)/.13)*ease((.847-t)/.155);
+      const fore=rotate(product(shoulder,bend),Y);
+      const sign=pathAt([[0,.04,0,0],[.24,.185,-.084,0],[.42,.12,-.208,0],
+        [.54,.17,-.106,0],[.64,.12,.007,0],[.74,.076,.025,0],[1,0,0,0]],t);
+      goal=add(mul(goal,1-reach),mul(add(fore,sign),reach));
+    }
     target.splice(0,3,...goal);
   }
   let wrist=base;
@@ -128,7 +135,8 @@ function handPose(name,s,t,shoulder,bend,base,result){
     // Keep the back of the hand in view through the entire stroke.
     const twist=axis(goal,pet?angle+.49:angle*(holding ? .58:name==='dab' ? .38:.66+.18*circle));
     aimed=product(inv(parent),product(twist,aimed));
-    const amount=name==='cat'?ease((t-.045)/.23):casting?ease((t-.018)/(left ? .59 : name==='blade' ? .16 : .5)):ease((t-.08)/.91);
+    const amount=name==='cat'?ease((t-.045)/.23):casting?ease((t-.018)/(left ?
+      (name==='blade' ? .26 : .59) : name==='blade' ? .16 : .5)):ease((t-.08)/.91);
     const sign=dot(aimed,base)<0?-1:1;
     wrist=unit(add(mul(base,1-amount),mul(aimed,amount*sign)));
   }
@@ -165,17 +173,39 @@ function handPose(name,s,t,shoulder,bend,base,result){
     const f=ease((t-delay)/(name==='cat' ? .28 : .84));
     const receive=casting?ease(t/.17)*ease(((left ? .833 : .61)-t)/(left ? .088 : .12)):0;
     const loose=((.73+i*.052)*(1-f)+bends[i]*f)*(1-.66*receive);
-    const brace=name==='cat'&&!left?ease((t-.11)/.17)*ease((.79-t)/.22):0;
-    const grip=loose*(1-circle)*(1-.39*brace)+circle*[.012,.56,.73,.84][i];
-    const spread=(i-1.5)*s*(.009+f*(open ? .089:['pat','stroke'].includes(name) ? .022:holding ? .046:.026+.045*cup));
+    let grip=loose*(1-circle)+circle*[.012,.56,.73,.84][i];
+    if(name==='cat'&&!left){
+      // Unfold index first, keep the tips soft along the sleeve rim.
+      // The outside fingers take the load before the palm rolls inward.
+      const unfold=ease((t-.028-.014*i)/.163);
+      const settle=ease((t-.548-.014*(3-i))/.19);
+      const embrace=ease((t-.745-.011*(3-i))/.18);
+      const flat=[.009,.016,.030,.052][i]+settle*[.032,.052,.075,.088][i];
+      grip+=unfold*(1-embrace)*(flat-grip);
+    }
+    let flourish=0;
+    if(name==='blade'&&left){
+      const gather=ease((t-.075)/.19)*ease((.566-t-.012*i)/.124);
+      const fanOut=ease((t-.417-.013*i)/.124)*ease((.777-t-.008*(3-i))/.115);
+      flourish=.078*fanOut-.017*gather;
+      grip+=gather*([.031,.059,.735,.83][i]-grip);
+      grip+=fanOut*([.032,.058,.092,.16][i]-grip);
+    }
+    const spread=(i-1.5)*s*(.009+f*(open ? .089:['pat','stroke'].includes(name) ? .022:holding ? .046:.026+.022*cup)+flourish);
     result['Finger'+i]=product(fan(spread),curl(grip*.85+.012));
     result['Middle'+i]=curl(grip*1.34+.045);
     result['Tip'+i]=curl(grip*.76+.03);
   }
-  const fork=cup ? .5+.275*cup : holding&&name==='pinch' ? .66:holding ? .50:open ? .83:shy ? .42:.5;
-  const tuck=holding ? .39:open ? .08:.21+.10*cup;
-  result.Thumb=product(fan(-s*(.26+(fork-.26)*Math.max(easeIn,cup))),curl(.72+(tuck-.72)*easeIn));
-  result.ThumbTip=product(fan(s*(.96+((holding ? .83:open ? .22:.42)-.96)*easeIn)),curl(.74-.42*easeIn));
+  // Let the thumb fall away from the four fingers. Avoid pointing the
+  // thumb straight down the viewing axis when the palm faces upwards.
+  const reach=name==='blade'&&left?ease((t-.15)/.18)*ease((.754-t)/.135):0;
+  const fork=holding&&name==='pinch' ? .66:holding ? .50:open ? .83:shy ? .42:.5-.20*cup+.32*reach;
+  const tuck=holding ? .39:open ? .08:.21-.655*cup-.11*reach;
+  const web=Math.max(easeIn,cup,reach);
+  result.Thumb=product(fan(-s*(.26+(fork-.26)*web)),curl(.72+(tuck-.72)*web));
+  const thumbFan=.96+((holding ? .83:open ? .22:.42)-.96)*easeIn;
+  const thumbCurl=.74-.42*easeIn;
+  result.ThumbTip=product(fan(s*(thumbFan+(.203-thumbFan)*cup)),curl(thumbCurl+(.20-thumbCurl)*cup));
 }
 // Shape-preserving cubic wrist paths in shoulder space. Zero slope at
 // turning points lets the supporting cuff wait while the other hand dips.
@@ -214,8 +244,8 @@ function pose(name,s,t){
       // The supporting hand presents the opening, yields on contact,
       // then lifts with the reaching hand until both palms take the load.
       [0,-87,654,193],[.12,30,431,352],[.219,139,281,392],
-      [.323,83,222,426],[.394,50,247,462],[.50,28,210,491],
-      [.57,5,181,501],[.65,-48,163,521],[.74,-119,118,570],
+      [.323,83,222,426],[.394,50,247,462],[.50,29,218,514],
+      [.57,-4,189,537],[.65,-68,164,560],[.74,-122,121,568],
       [.87,-188,51,557],[1,-221,-30,494]
     ],t);
   }
@@ -225,8 +255,11 @@ function pose(name,s,t){
     const theta=2*Math.PI*ease((t-.2)/.30)-Math.PI/2;
     const trace=[111+34*Math.cos(theta),75+69*Math.sin(theta),388+26*Math.sin(theta)];
     wrist=s<0?pathAt([
-      [0,87,648,251],[.26,13,540,346],[.5,-68,421,395],
-      [.62,-40,422,434],[.76,109,398,464],[.88,-24,333,391],[1,x,y,z]
+      // Lift a two-finger sign across the chest. Open it outwards as
+      // the spindle ignites, then sweep under the descending shaft.
+      [0,87,648,251],[.14,-30,423,354],[.285,-33,212,423],
+      [.422,90,93,411],[.49,58,111,424],[.605,-99,209,469],
+      [.664,-113,292,485],[.775,101,374,466],[.88,-24,333,391],[1,x,y,z]
     ],t):t<=.5?pathAt([
       [0,-87,654,193],[.095,43,369,358],[.2,...trace],[.5,...trace]
     ],t):pathAt([
@@ -252,6 +285,7 @@ function pose(name,s,t){
     // Keep the elbow outside the lower grip. The forearm comes across
     // with the fingers rather than bending the wrist across the cuff.
     pole[0]-=.58*ease((t-.08)/.415);
+    if(name==='blade')pole[0]-=.58*ease((t-.055)/.175)*ease((.73-t)/.225);
   }
   if(name==='blade'&&s>0){
     const wind=ease((t-.04)/.16)*ease((.96-t)/.29);

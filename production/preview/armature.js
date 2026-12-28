@@ -489,9 +489,11 @@ export function armPainter(gl,rig){
       // Keep the curved wrist section through the inward roll. The palm
       // leaves the near depth layer before the cuff covers the wrist.
       const cat=index ? Math.min(1,scene.pickup/.16,(1-scene.pickup)/.058) : 0;
-      gl.uniform1f(u('bridge'),Math.min(1,magic+cat));
-      gl.uniform1f(u('casting'),index?open:.48*magic);
-      gl.uniform1f(u('pet'),pet+magic*(index ? .82 : .53));
+      const sign=index?0:scene.layers.reduce((v,c)=>v+(c.name==='Reap'?c.mix*
+        Math.min(1,Math.max(0,(c.amount-.09)/.19),Math.max(0,(.722-c.amount)/.165))*(1-(c.returning||0)):0),0);
+      gl.uniform1f(u('bridge'),Math.min(1,magic+cat+sign));
+      gl.uniform1f(u('casting'),index?open:.48*magic+.55*sign);
+      gl.uniform1f(u('pet'),pet+magic*(index ? .82 : .53)+.37*sign);
       gl.uniform1f(u('cradle'),scene.kitten?.nest||0);
       gl.uniform1f(u('drag'),r.drag);
       gl.uniform1f(u('drape'),r.drape);

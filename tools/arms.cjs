@@ -66,6 +66,12 @@ function handGap(l,r){
     min=Math.min(min,Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])*1000);
   return min;
 }
+// The distal phalanx and palm should nearly agree on a relaxed open
+// hand. Compare their longitudinal axes independently of wrist roll.
+function extension(arm,digit){
+  const m=arm.matrices,tip=(12+3*digit)*16+4;
+  return m[148]*m[tip]+m[149]*m[tip+1]+m[150]*m[tip+2];
+}
 function inspect(){
   const [left,right]=[0,1].map(profile);
   const overlap=left.max-right.min;
@@ -120,6 +126,12 @@ function inspect(){
           // Palm normal is local -Z. The bind matrices use +Y up, +Z near.
           const m=r.matrices;
           assert(-m[153]>.73&&-m[154]>.18,label+' supporting palm rolled away');
+          for(let digit=0;digit<4;digit++)
+            assert(extension(r,digit)>(time<2.8 ? .75 : .62),label+' curled before the lift');
+          if(time>=3.45){
+            const {cx,cy}=scene.kitten;
+            assert(Math.abs(r.gx-cx)<100&&Math.abs(r.gy-cy-135)<30,label+' missed kitten support');
+          }
         }
         if(action==='Happy'&&time>=2&&time<=3.85){
           const k=scene.kitten;
@@ -139,6 +151,11 @@ function inspect(){
               assert(dot>Math.cos(Math.PI/6)*Math.hypot(...forearm)*Math.hypot(...palm),label+' folded lower grip');
             }
           }
+          if(i===114){
+            assert(l.wy<1120&&l.fy<l.wy-65,label+' missing left hand sign');
+            assert(extension(l,0)>.85&&extension(l,1)>.8&&extension(l,3)<-.5,label+' two-finger sign');
+          }
+          if(i===153)assert(l.wx<435&&extension(l,3)>.45,label+' missing outward flourish');
           if(w?.cast&&w.orbit>0&&w.orbit<1){
             orbit.push([r.fx,r.fy,r.fx-r.wx,r.fy-r.wy,w.spin]);
             assert(w.spool>0&&dist(w.jewel,[r.fx,r.fy])<48,label+' loose spindle');
