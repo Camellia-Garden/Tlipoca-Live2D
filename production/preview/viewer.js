@@ -14,8 +14,16 @@ void main(){
   gl_Position=vec4((pos-center)*scale,0.,1.);
   st=vec2(uv.x,1.-uv.y);art=rest;
 }`;
+// Signed distance from the near fold of the right cuff in projected
+// model units (+Y down). The lining, reaching hand and kitten share it.
+const cuffShader=`
+float cuffEdge(vec2 p){
+  float side=smoothstep(85.,185.,-p.x);
+  return p.y+.0019*min(10201.,p.x*p.x)+2.2*sin(.073*p.x)-18.*side;
+}`;
 const fragment=`
 precision highp float;
+${cuffShader}
 varying vec2 st,art;
 uniform sampler2D atlas;
 uniform float opacity,part,contactLine;
@@ -355,8 +363,8 @@ void main(){
   }
   if(part== -6.){
     vec2 offset=(art-sleeveLip.xy)*sleeveLip.z;
-    float rim=.00163*min(15625.,offset.x*offset.x)+2.*sin(.073*offset.x);
-    if(-offset.y+rim>sleeveLip.w)discard;
+    float edge=cuffEdge(vec2(offset.x,-offset.y))-sleeveLip.w;
+    if(edge>0.)discard;
     // The narrow tip turns up behind the haunches as they clear the
     // cuff. Keep the whole paw above it, including the lower contour.
     vec2 sampleAt=st;
@@ -368,6 +376,7 @@ void main(){
     }
     vec4 prop=texture2D(atlas,sampleAt);
     if(prop.a<.025)discard;
+    prop.rgb*=1.-.25*smoothstep(-10.,0.,edge);
     gl_FragColor=vec4(prop.rgb*prop.a,prop.a)*opacity;
     return;
   }
@@ -560,7 +569,7 @@ async function start(){
   gl.bindTexture(gl.TEXTURE_2D,spiritTexture);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
   for(const coord of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,coord,gl.CLAMP_TO_EDGE);
-  const paintArms=armPainter(gl,rig),sleeves=rig.maidSleeves();
+  const paintArms=armPainter(gl,rig,cuffShader),sleeves=rig.maidSleeves();
   const quad=new Float32Array(16),batch=buffer(quad);
   function quadDraw(rect,x,y,w,h,angle,ax,ay,a){
     const c=Math.cos(angle),s=Math.sin(angle),[tx,ty,tw,th]=rect;
@@ -705,9 +714,10 @@ async function start(){
       if(scene.kitten)drawKitten(cast.paws,true);
     }
     function drawKitten(paint,front){
-      // The forepaws drape over the near edge as soon as the chin clears it.
+      // Keep both paws and body behind the same near fold. Retire the
+      // mask only once the kitten is above the cuff, before the embrace.
       const {lip:[x,y],rise}=scene.kitten;
-      const depth=(front?98*rise**3:58*rise**4)+760*rise**12;
+      const depth=800*Math.max(0,(rise-.91)/.09)**3;
       gl.uniform4fv(u('haunches'),front?[0,0,0,0]:regions.kittenBody);
       const z=front?761:697-316*scene.kitten.nest;
       const d=.5+.5*(150-z)/1250;

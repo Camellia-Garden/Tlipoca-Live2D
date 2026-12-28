@@ -151,11 +151,16 @@ function inspect(){
               assert(dot>Math.cos(Math.PI/6)*Math.hypot(...forearm)*Math.hypot(...palm),label+' folded lower grip');
             }
           }
-          if(i===114){
-            assert(l.wy<1120&&l.fy<l.wy-65,label+' missing left hand sign');
-            assert(extension(l,0)>.85&&extension(l,1)>.8&&extension(l,3)<-.5,label+' two-finger sign');
+          // A single approach from below, then a pull against the high grip.
+          if(i===66)assert(l.wy>1500,label+' early lift during orbit');
+          if(time>=1.1&&time<2.59){
+            assert(l.wy<=previous.arms[0].wy+1&&l.wx>530,label+' wandering receiving hand');
           }
-          if(i===153)assert(l.wx<435&&extension(l,3)>.45,label+' missing outward flourish');
+          if(i===153)assert(extension(l,0)>.75&&extension(l,3)>.45,label+' closed before catch');
+          if(time>=2.65&&time<4.4){
+            assert(w.caught===1&&dist([l.gx,l.gy],[w.x,w.y])<=1610*w.handle,label+' missed growing shaft');
+          }
+          if(i===186)assert(extension(l,3)<-.45&&l.wy>1240,label+' missing counter-pull');
           if(w?.cast&&w.orbit>0&&w.orbit<1){
             orbit.push([r.fx,r.fy,r.fx-r.wx,r.fy-r.wy,w.spin]);
             assert(w.spool>0&&dist(w.jewel,[r.fx,r.fy])<48,label+' loose spindle');
@@ -272,7 +277,9 @@ function inspectHandoffs(contact=false){
       measure('minWristGap',r.wx-l.wx,true);
       if(i){
         const tips=arms.flatMap(fingers),old=previous.arms.flatMap(fingers);
-        measure('fingerStep',1000*Math.max(...tips.map((p,i)=>dist(p,old[i]))));
+        const fingerStep=1000*Math.max(...tips.map((p,i)=>dist(p,old[i])));
+        if(from==='Happy'&&to==='Pat')assert(fingerStep<42,'palm flipped after putting kitten away');
+        measure('fingerStep',fingerStep);
         measure('wristStep',Math.max(...arms.map((a,j)=>span(a,previous.arms[j]))));
         measure('ghostStep',Math.hypot(p.x-previous.p.x,p.y-previous.p.y));
         measure('rimStep',Math.max(...arms.map((a,j)=>dist(a.cloth.rim,previous.arms[j].cloth.rim))));

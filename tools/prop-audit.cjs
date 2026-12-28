@@ -1,8 +1,8 @@
 // Run against an existing offline build. Override sample times in seconds, e.g.
 // node tools/prop-audit.cjs --happy=1.8,2,2.2 --reap=1,1.5,2 --switch=.3,.7,1.1
 // Compare the same poses at 60 Hz with a previous build:
-// node tools/prop-audit.cjs --html=reports/runtime-v19/v18.html --tag=v18 --baseline --stride=1
-// node tools/prop-audit.cjs --tag=v19 --stride=1
+// node tools/prop-audit.cjs --html=reports/runtime-v20/v19.html --tag=v19 --baseline --stride=1
+// node tools/prop-audit.cjs --tag=v20 --stride=1
 const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -16,12 +16,12 @@ const {values}=parseArgs({options:{
 if(!/^[\w-]*$/.test(values.tag))throw Error('Invalid tag');
 const stride=Number(values.stride);
 if(!Number.isInteger(stride)||stride<1)throw Error('Expected a positive pixel sampling interval in frames');
-const out=path.resolve(__dirname,'../reports/runtime-v19');
+const out=path.resolve(__dirname,'../reports/runtime-v20');
 const file=name=>path.join(out,'prop-'+(values.tag?values.tag+'-':'')+name);
 const schedule={
   Happy:[1.2,1.55,1.72,1.88,2.04,2.22,2.41,2.58,2.76,2.94,3.1,3.24,3.4,3.58,3.76,3.92,4.12,4.33,4.58,5.53],
   Reap:[.44,.8,1,1.15,1.3,1.45,1.6,1.75,1.9,2.05,2.2,2.4,2.6,2.9,3.35,3.78,4.15,4.5,4.85,5.64],
-  Switch:[.05,.3,.55,.75,.95,1.2,1.45,1.75,2.1,2.65,3.4,4.55]
+  Switch:[.05,.3,.46,.55,.62,.7,.8,.95,1.2,1.45,1.75,2.1,2.65,3.4,4.55,5.1]
 };
 for(const key of Object.keys(schedule)){
   const times=values[key.toLowerCase()];
@@ -45,6 +45,16 @@ function instrumentSkin(){
             float tag=uv.y<-.2?32.:(uv.y<.2?96.:(uv.y<1.5?160.:224.));
             gl_FragColor.b=stroke>0.?0.:tag/255.;
           }
+        }`;
+    }
+    if(this.getShaderParameter(shader,this.SHADER_TYPE)===this.FRAGMENT_SHADER&&
+       code.includes('uniform vec4 sleeveLip,')){
+      // Blue labels only the haunches on repaint. The shoulders and paws
+      // can touch a wrist long before the hand actually carries the body.
+      code=code.replace(/void\s+main\s*\(\s*\)/,'uniform float auditBody; void paintScene()')+`
+        void main(){
+          paintScene();
+          if(auditBody>.5&&part== -6.&&haunches.w>0.)gl_FragColor.b=gl_FragColor.a;
         }`;
     }
     source.call(this,shader,code);
@@ -75,6 +85,7 @@ async function capture({first,outfit,schedule,stride}){
   try{draw()}finally{gl.drawElements=elements}
   if(new Set(hands.values()).size!==2)throw Error('Could not identify both skin meshes');
   if(!tag)throw Error('Missing diagnostic skin uniform');
+  const bodyTag=gl.getUniformLocation(base,'auditBody');
   const normal=new Uint8Array(w*h*4),marked=new Uint8Array(normal.length);
   const sample=bytes=>gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
   const blend=['BLEND_SRC_RGB','BLEND_DST_RGB','BLEND_SRC_ALPHA','BLEND_DST_ALPHA'].map(k=>gl.getParameter(gl[k]));
@@ -117,10 +128,12 @@ async function capture({first,outfit,schedule,stride}){
       gl.blendFuncSeparate(...blend);
       gl.uniform1f(tag,0);
     };
+    gl.uniform1f(bodyTag,1);
     try{draw();sample(marked)}finally{
+      gl.uniform1f(bodyTag,0);
       gl.bindBuffer=bind;gl.drawElements=elements;gl.blendColor(...color);gl.blendFuncSeparate(...blend);
     }
-    const visible=[0,0],bounds=[null,null];
+    const visible=[0,0],bounds=[null,null],support=new Set();
     const parts=[0,1].map(()=>({forearm:0,wrist:0,palm:0,fingers:0}));
     const names=['forearm','wrist','palm','fingers'];
     for(let i=0,y=1;y<=h;y++)for(let x=1;x<=w;x++,i+=4){
@@ -128,6 +141,9 @@ async function capture({first,outfit,schedule,stride}){
       if(Math.max(r,g)>24){
         const hand=Number(g>r);
         visible[hand]++;mask[y*pitch+x]=hand+1;
+        // readPixels is bottom to top. Look for the belly no more than
+        // two pixels directly above each visible supporting finger.
+        if(hand&&[i+4*w+2,i+8*w+2].some(j=>marked[j]-normal[j]>128))support.add(x);
         const box=bounds[hand]??=[w,h,0,0];
         box[0]=Math.min(box[0],x-1);box[1]=Math.min(box[1],h-y);
         box[2]=Math.max(box[2],x);box[3]=Math.max(box[3],h-y+1);
@@ -136,7 +152,7 @@ async function capture({first,outfit,schedule,stride}){
         if(marked[i+hand]<=1&&Math.abs(blue-(32+64*region))<=2)parts[hand][names[region]]++;
       }
     }
-    return {visible,largest:largestIsland(),bounds,parts};
+    return {visible,largest:largestIsland(),bounds,parts,support:support.size};
   }
   function joints(a){
     const p=a.positions,elbow=p[1],wrist=p[9];
@@ -192,6 +208,17 @@ async function capture({first,outfit,schedule,stride}){
     }
     if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL error during '+name);
     stages.push({name,rows,jpg:sheet.toDataURL('image/jpeg',.95).split(',')[1]});
+  }
+  // Keep the original live switch at the end of the lift. Replay
+  // separately through the return so the hidden arm can be checked too.
+  if(first==='Happy'){
+    player.sample(0);player.play(first);
+    const rows=[];
+    for(let i=0;i<=738;i++){
+      player.tick(i*1000/hz);
+      if(i>=665||i>=300&&i<=636&&i%12===0)rows.push({t:i/hz,...visibility()});
+    }
+    stages[0].returnRows=rows;
   }
   return {w,h,hz,stages};
 }
@@ -269,14 +296,16 @@ async function main(){
       bounds:'Hand extent [left,top,right,bottom) in framebuffer pixels, top-left origin. Null if hidden.',
       parts:'Visible interior pixels per skin region. Forearm below -20, wrist -20 to +20, palm above +20 model units in bind pose. Fingers counted separately.',
       angles:'Degrees. Bend is elbow-wrist to wrist-knuckles in 3D. Tip is projected index relative to wrist in shoulder coordinates. Relative tip angle is the unwrapped bearing span.',
-      right:{},runs:{}};
+      support:'Columns with visible kitten belly within two pixels above the right hand.',
+      right:{},runs:{},returns:{}};
     for(const outfit of [0,1])for(const first of ['Happy','Reap']){
       const {w,h,hz,stages}=await page.evaluate(capture,{first,outfit,schedule,stride});
       Object.assign(report,{w,h,hz});
-      for(const {name,rows,jpg} of stages){
+      for(const {name,rows,jpg,returnRows} of stages){
         const key=(outfit?'reaper-':'maid-')+name;
         fs.writeFileSync(file(key+'.jpg'),Buffer.from(jpg,'base64'));
         report.runs[key]=rows;
+        if(returnRows)report.returns[key]=returnRows;
         const measured=rows.filter(r=>r.visible);
         const pickup=measured.filter(r=>r.t>=1.55&&r.t<=4.5);
         const focus=name==='Happy'&&pickup.length?pickup:measured;
@@ -293,6 +322,16 @@ async function main(){
       }
     }
     if(!values.baseline){
+      for(const [name,rows] of Object.entries(report.returns)){
+        const lift=report.runs[name].filter(r=>r.visible&&r.t>=3.3&&r.t<=4.2);
+        const lower=rows.filter(r=>r.t>=11.2&&r.t<=12.25);
+        const hold=rows.filter(r=>r.t>=5&&r.t<=10.6);
+        for(const r of [...lift,...lower])if(!r.support)throw Error('Lost kitten support '+name+' '+r.t);
+        for(const r of hold)if(r.largest[1]>10)throw Error('Fingers through cuff '+name+' '+r.t);
+        const transfer=report.runs[name+'-to-Reap'].filter(r=>r.visible&&r.cat?.[2]>.7&&r.cat[3]<.22);
+        for(const r of transfer)if(!r.support)throw Error('Dropped kitten while switching '+name+' '+r.t);
+        console.log(name,'supported lift/return/switch, tucked hand',lift.length,lower.length,transfer.length,hold.length);
+      }
       report.resets=await page.evaluate(checkReset);
       const peak=Math.max(...report.resets.map(r=>r.maxStep));
       console.log('Resets',report.resets.length,'max wrist step',peak);

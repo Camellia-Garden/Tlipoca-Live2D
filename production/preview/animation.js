@@ -43,7 +43,7 @@ export function createPlayer(model,motions,draw,reactions={}){
   // Freeze at a meaningful contact or a steady gaze, never mid blink.
   const holdAt={Listen:1.8,Look:5.3,Wink:.9,Vow:2.03,Happy:5.84,Pat:4.02,Grab:3.17,Butterfly:3.36,Moved:2.85,Fluster:4.62};
   const holdBox=document.querySelector('#hold'),rest=document.querySelector('#reset');
-  let exchange=0,next=11.6,previous='',from={},pose={},last=null,frame=0;
+  let setDown=0,exchange=0,next=11.6,previous='',from={},pose={},last=null,frame=0;
   // Keep the companion's last visible offset when a basic motion is cut short.
   let companion=[0,0,0],origin=companion,age=1;
   const label=document.querySelector('#activity');
@@ -80,6 +80,10 @@ export function createPlayer(model,motions,draw,reactions={}){
     const across=(from,to)=>['grip','pinch','cuff'].includes(from?.gesture)&&['pat','wipe'].includes(to?.gesture);
     const crossBody=across(a,b)||across(b,a);
     exchange=!old?0:action==='Reap'?1.68:old.name==='Reap'||action==='Happy'||old.name==='Happy'?1.76:same ? (a.arm===b.arm ? .56:1.14):crossBody?1.76:change?1.42:fly?1.29:a?.gesture?1.16:.74;
+    // A crossfade alone splits the palms while the kitten is still
+    // visible. Lead the exchange with the return through the same cuff.
+    const height=source.reduce((a,p)=>a+(p.name==='Happy'?p.mix*p.amount:0),0);
+    setDown=Math.min(exchange*.42,.62*clamp((height-.29)/.71,0,1));
     from={...pose};state.action=action;
     // Let the hand finish the entire summon, even after a held pose.
     state.elapsed=exchange&&spec&&!['Reap','Happy'].includes(action)?Math.min(spec.onset,.86*duration(action)*.48):0;
@@ -124,7 +128,9 @@ export function createPlayer(model,motions,draw,reactions={}){
     const previousSamples=samples;
     const addSource=(weight,returning=false,tailWeight=weight)=>{
       for(const item of source){
-        const amount=clamp(item.amount+inertia*item.speed,0,1);
+        const position=clamp(item.amount+inertia*item.speed,0,1);
+        const lower=!returning&&setDown>0&&item.name==='Happy'?ease(age/(setDown+.36)):0;
+        const amount=blend(position,Math.min(position,.37),lower);
         const influence=Math.max(0,item.mix+inertia*item.rate);
         const trail=Math.max(0,item.trail+inertia*item.tailRate)*(returning?1:tailWeight);
         if(Math.max(influence*weight,trail)>.00001)contributors.push({...item,elapsed:(item.elapsed??0)+inertia*(item.advancing||0),amount:returning?amount*weight:amount,
@@ -133,7 +139,7 @@ export function createPlayer(model,motions,draw,reactions={}){
     };
     if(state.action){
       const clip=clips[state.action],t=state.elapsed,spec=reactions[state.action];
-      const fade=exchange?ease(age/exchange):1;
+      const fade=exchange?ease((age-setDown)/(exchange-setDown)):1;
       // A second envelope keeps the fingers and ruffle trailing the upper arm.
       // Both envelopes are captured if a new motion interrupts the turn.
       const trail=fade-.54*fade*(1-fade);

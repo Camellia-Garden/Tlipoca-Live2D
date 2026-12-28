@@ -155,7 +155,11 @@ export function createCast(model,regions,reactions,emit,rig){
     const a=parts.reduce((v,p)=>v+p.u*p.mix,0);
     const drag=parts.reduce((v,p)=>v+p.mix*Math.sin(Math.PI*p.u)*(23-43*(p.returning||0)),0)
       +a*2.8*Math.sin(t*3.2+dir);
-    const rigPose=rig.combine(parts,side,t);
+    // The palms follow the same path into and out of the sleeve. The
+    // fabric still trails in the direction of travel through drag above.
+    const grips=parts.map(p=>p.gesture==='cat'&&p.returning?
+      {...p,returning:p.returning*(1-smooth((p.u-.12)/.18))}:p);
+    const rigPose=rig.combine(grips,side,t);
     const [root]=rigPose.positions,wrist=rigPose.positions[9];
     const reach=(wrist[0]-root[0])*1000;
     const height=smooth((wrist[1]-root[1]+.651+.003*dir)/.85);
@@ -210,7 +214,9 @@ export function createCast(model,regions,reactions,emit,rig){
     const pickup=cues.reduce((v,p)=>v+(p.name==='Happy'?p.mix*p.amount:0),0);
     scene.pickup=pickup;
     scene.scoop=smooth((pickup-.08)/.16)*smooth((.78-pickup)/.21);
-    scene.opening=body.point(arms[1].wx-110,arms[1].wy+12);
+    // Under the kitten's weight the whole near lip yields slightly.
+    const give=24*smooth((pickup-.465)/.19);
+    scene.opening=body.point(arms[1].wx-110,arms[1].wy+12+give);
     for(const {name,amount,mix} of cues){
       const {drop,slope,shadow,mouth}=reactions[name];
       const strength=mix*smooth(amount/.86);
@@ -251,7 +257,7 @@ export function createCast(model,regions,reactions,emit,rig){
     const free=smooth((rise-.39)/.58);
     // Turn the kitten toward the reaching palm as its chin clears
     // the rim. Leave space for the raised fingers beside the eye.
-    const lean=41*smooth((rise-.15)/.32)*smooth((.89-rise)/.29);
+    const lean=24*smooth((rise-.15)/.32)*smooth((.89-rise)/.29);
     const liftX=(sleeve.wx-110)*(1-free)+(hand.wx+181)*free-lean;
     const up=smooth((rise-.60)/.40);
     // Once the rump clears the sleeve, follow the supporting knuckles.
@@ -262,7 +268,9 @@ export function createCast(model,regions,reactions,emit,rig){
     const reachY=(sleeve.wy+229-387*rise)*(1-up)+palm*up;
     const liftY=(reachY+y+Math.hypot(reachY-y,43))*.5;
     const cx=liftX+(x-liftX)*nest,cy=liftY+(y-liftY)*nest;
-    const angle=-.045+.034*Math.sin(t*2.35)*nest+.097*Math.sin(Math.PI*rise);
+    // Tip the raised paw over the rim first, then straighten on the palm.
+    const tip=.153*smooth((rise-.22)/.35)*smooth((.9-rise)/.28);
+    const angle=-.045+.034*Math.sin(t*2.35)*nest+.097*Math.sin(Math.PI*rise)+tip;
     const scale=1+.12*smooth(rise);
     const draw=(name,dx,dy,width,turn=0,ax=.5,ay=.5)=>{
       const c=Math.cos(angle),s=Math.sin(angle);
@@ -271,8 +279,11 @@ export function createCast(model,regions,reactions,emit,rig){
     scene.kitten={rise,nest,lip,draw,angle,cx,cy};
   }
   function haunches(){
-    const {draw,nest}=scene.kitten;
-    draw('kittenBody',0,0,360,.04*(1-nest)*Math.sin(scene.time*3.1));
+    // The hind leg stays tucked under the chest until it clears the
+    // opening, then swings out over the palm as the kitten settles.
+    const {draw,nest,rise}=scene.kitten;
+    const tuck=.56*(1-smooth((rise-.737)/.263));
+    draw('kittenBody',0,0,360,.04*(1-nest)*Math.sin(scene.time*3.1)-tuck);
   }
   // Keep the origin of the summon at the knuckles. The shaft extends from
   // the grip, followed by the blade from its socket out to the cutting tip.
@@ -286,14 +297,15 @@ export function createCast(model,regions,reactions,emit,rig){
     const theta=2*Math.PI*orbit-Math.PI/2;
     // The high hand rolls the little spindle over its index finger,
     // winds back, then pulls up. The other hand catches the long end.
-    const caught=smooth((a-.715)/.117);
     const grip=Math.atan2(high.gx-low.gx,low.gy-high.gy);
     // A held scythe can be interrupted. A falling blend weight must
     // never replay the summoning flash as it passes the draw threshold.
     const outward=cues.reduce((v,p)=>v+(p.name==='Reap'?p.mix*(1-(p.returning||0))*
       (1-smooth((p.amount-.963)/.037)):0),0);
-    const roll=1.04-.84*smooth((a-.575)/.135)+.35*smooth((a-.71)/.117);
-    const shaft=mix(mix(.28,roll,outward),grip,caught);
+    // Aim before the growing end reaches the palm. Keep the stow
+    // release separate so the lower hand can open as the pole recedes.
+    const caught=mix(smooth((a-.715)/.117),smooth((a-.566)/.047),outward);
+    const shaft=mix(mix(.28,1.04,outward),grip,caught);
     const handle=smooth((a-.57)/.144),blade=smooth((a-.648)/.244);
     const x=high.gx,y=high.gy;
     const close=smooth((trace-.5)/.09);

@@ -6,11 +6,11 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {build,output}=require('../production/preview/build-offline.cjs');
 // Optional paired comparison. Supply an offline page built at the previous revision.
-const compare=process.env.TLIPOCA_V18_HTML;
+const compare=process.env.TLIPOCA_V19_HTML;
 // Optional slow-motion details. Keep each crop fixed across both versions.
 const detail=process.argv.includes('--detail');
-if(detail&&!compare)throw Error('--detail requires TLIPOCA_V18_HTML');
-const file=path.join(__dirname,'../production/preview',detail?'Wrists-v18-v19.mp4':compare?'Gestures-v18-v19.mp4':'Tlipoca-v19.mp4');
+if(detail&&!compare)throw Error('--detail requires TLIPOCA_V19_HTML');
+const file=path.join(__dirname,'../production/preview',detail?'Wrists-v19-v20.mp4':compare?'Gestures-v19-v20.mp4':'Tlipoca-v20.mp4');
 async function record(){
   build();
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
@@ -68,15 +68,15 @@ async function record(){
       const counts=panels.map(id=>Math.round(durations[id]*60)+18);
       // Record the real live hand-off while switching grips and reaching for the companion.
       if(detail){
-        // The second Reap excerpt starts as the spirit peeks back out.
-        panels.push('Reap');counts.splice(0,2,528,408,288);
+        // Show the reverse hand-off separately at the same half speed.
+        panels.push('Happy');counts.splice(0,2,528,408,288);
       }
       else{panels.push('Hold');counts.push(1284)}
       const transition=new Map([[0,'Happy'],[395,'Reap'],[800,'Happy']]);
       const total=counts.reduce((sum,n)=>sum+n,0);
       let frame=0;
       for(const [pair,id] of panels.entries())for(let n=0;n<counts[pair];n++,frame++){
-        const at=detail?[.8,1.3,11.2][pair]+n/120:n/60,t=detail?at:frame/60;
+        const at=detail?[1,1.25,11.3][pair]+n/120:n/60,t=detail?at:frame/60;
         ctx.fillStyle=bg;ctx.fillRect(0,0,1080,800);
         ctx.fillStyle='#24222b';ctx.fillRect(0,720,1080,80);
         p.values[mode]=Number(!before&&id==='Reap');
@@ -100,13 +100,13 @@ async function record(){
             ctx.save();ctx.beginPath();ctx.rect(i*540,0,540,720);ctx.clip();
             if(detail){
               const unit=c.width/1402;
-              const [x,y,w]=[[164,476,1036],[67,614,912],[766,415,636]][pair];
+              const [x,y,w]=[[175,470,1020],[156,526,990],[208,560,952]][pair];
               ctx.drawImage(c,x*unit,y*unit,w*unit,w*unit*4/3,540*i,0,540,720);
             }else ctx.drawImage(c,540*i,0,540,720);
             ctx.restore();
             ctx.textAlign='center';ctx.textBaseline='middle';
             ctx.font='600 27px Microsoft YaHei';ctx.fillStyle=i?'#ffced1':'#e1dde4';
-            ctx.fillText((i?'v19':'v18')+'   /   '+(id==='Hold'?'连续换动作':detail&&pair===2?'虚惊一场':view.tlipoca.reactions[key].label)+(detail?'   ·   0.5×':''),270+i*540,760);
+            ctx.fillText((i?'v20':'v19')+'   /   '+(id==='Hold'?'连续换动作':detail&&pair===2?'放回黑猫':view.tlipoca.reactions[key].label)+(detail?'   ·   0.5×':''),270+i*540,760);
             return;
           }
           p.values[outfit]=i;
