@@ -152,6 +152,9 @@ function trajectory(layer,scene,body,head,home,reactions){
   }
   // Rise a little on the inhale, soften and sink on the exhale. The tail
   // follows the body instead of sharing the same squash and stretch.
+  // Pass over the raised hand on the way to the pinching fingers.
+  const pass=arm==='bashful'?spiritEase((a-.25)/.28)*spiritEase((.88-a)/.20):0;
+  y-=108*pass;
   y+=relief*(-47+124*breath);
   const rotation=f*tilt+.036*sin(2.2*t)+relief*(.19*breath-.075),scale=mix(1,size,f);
   const squeeze=.105*travel-(pat ? .064*beat:0)+.10*dizzy*sin(8.2*t)+.065*puff+relief*(.055-.135*breath);
@@ -167,6 +170,10 @@ function trajectory(layer,scene,body,head,home,reactions){
   if(grip||cuff||hug||caught){
     tail[0]=mix(tail[0],Math.min(160,Math.max(-160,tx)),lock);tail[1]=mix(tail[1],Math.min(308,Math.max(65,ty)),lock);
   }
+  // Curl the tip up over the approaching bell, then settle into the
+  // supporting palm. The tip retraces this arc when the hands open.
+  if(hug)tail[1]-=104*spiritEase((a-.34)/.28)*spiritEase((.96-a)/.16);
+  tail[1]-=90*pass;
   tail[0]=mix(tail[0],90,dozy);tail[1]=mix(tail[1],116,dozy);
   // Texture-space cut line for the fingers. Keep the face protected
   // even when interrupting the pickup with another gesture.

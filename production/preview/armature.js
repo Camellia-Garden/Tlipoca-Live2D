@@ -43,7 +43,11 @@ export function loadArms(g){
     const pet=tracksAt.reduce((v,p)=>v+(['pat','stroke'].includes(p.gesture)?p.mix*p.u:0),0);
     const cat=tracksAt.reduce((v,p)=>v+(p.gesture==='cat'?p.mix*p.u:0),0);
     const cover=tracksAt.reduce((v,p)=>v+(p.gesture==='shelter'?p.mix*p.u:0),0);
-    const arcOut=side===0?-.216*chest*lift-.36*cover*pole-.60*cover*cat*(1-cat):(.34*chest+.23*pole+.24*pet+.18*cat)*lowering**3+.49*cat*lowering**2;
+    // Clear the opposite palm while exchanging a kitten for a two-hand
+    // catch. This shoulder arc is zero on both isolated gestures.
+    const hug=tracksAt.reduce((v,p)=>v+(['catch','cradle','hug','shelter'].includes(p.gesture)?p.mix*p.u:0),0);
+    const arcOut=side===0?-.216*chest*lift-.36*cover*pole-.60*cover*cat*(1-cat)-.20*cat*hug:
+      (.34*chest+.23*pole+.24*pet+.18*cat)*lowering**3+.49*cat*lowering**2;
     const turn=side===0?[0,Math.sin(arcOut),0,Math.cos(arcOut)]:[0,0,Math.sin(arcOut),Math.cos(arcOut)];
     const swing=Math.sin(2.31*time+side*.47)+.37*Math.sin(3.76*time-.6);
     for(const {node,rotation,translation,index:i} of bones){
@@ -280,6 +284,10 @@ export function armPainter(gl,rig,cuffShader){
       shift-=axis*roll*pull*.34;
       shift.y+=cuff*pull*(.22*swing.y+5.*pleat)*(1.+low);
       shift.x+=cuff*pull*.33*swing.x;
+      // An upturned forearm supports the upper edge of the bell. Limit
+      // downward lag here during a lift without damping the free lower hem.
+      float supported=smoothstep(.4,.95,axis.z)*(1.-smoothstep(-.7,.1,low));
+      shift.y-=.82*max(0.,lag.y)*sleeve*supported;
       xy+=shift.xy;
       v.z+=shift.z;
       if(pull>0.)N=normalize(N+pull*vec3(0.,-.24*axis.z,-.16*low));
@@ -349,11 +357,16 @@ export function armPainter(gl,rig,cuffShader){
     // either projected outline or the skin. Prevent interleaved folds.
     if(pivot.x<600.&&material!=2.){
       v.z*=1.-.43*scoop;
+    }else if(pivot.x<600.&&material==2.){
+      // The reaching forearm recedes into the far lining. Keep its palm
+      // and the fingers at the true contact depth.
+      v.z-=scoop*(1.-smoothstep(-.77,-.24,tex.y))*128.;
     }
     if(pivot.x>600.&&material==2.){
       // Keep the cupped hand on the near side of the opening as the
-      // kitten emerges behind it. Fall off before the buried forearm.
-      v.z+=support*389.*smoothstep(-.65,.0,tex.y);
+      // kitten emerges behind it. Keep the buried forearm behind the
+      // displaced lining on the reverse pass, with no change to palm depth.
+      v.z+=support*(530.*smoothstep(-.41,.0,tex.y)-141.);
     }
     v.z-=reaper*drape*228.;
     gl_Position=vec4((xy)*factor+vec2(-1.,1.),(150.-v.z+stroke*1.9)/1250.,1.);
@@ -420,7 +433,7 @@ export function armPainter(gl,rig,cuffShader){
         col-=vec3(.035,.096,.08)*shaded;
         // Contact shadow where the arm sinks into the lining.
         float lipShade=1.-smoothstep(-.99,-.44,uv.y+.08*n.y);
-        col-=vec3(.135,.185,.17)*lipShade*casting;
+        col-=vec3(.135,.185,.17)*lipShade*(casting+(pivot.x<600.?scoop:0.));
         col-=vec3(.012,.026,.025)*casting*(1.-smoothstep(.01,.04,abs(uv.y-.012-.064*cos(a))));
         col-=vec3(.012,.035,.029)*palm*(1.-smoothstep(.025,.067,abs(uv.y-.56+.13*cos(a))));
       }
@@ -494,7 +507,7 @@ export function armPainter(gl,rig,cuffShader){
       const cat=index ? Math.min(1,scene.pickup/.16,(1-scene.pickup)/.058) : 0;
       const receive=index?0:scene.layers.reduce((v,c)=>v+(c.name==='Reap'?c.mix*
         Math.min(1,Math.max(0,(c.amount-.24)/.24),Math.max(0,(.739-c.amount)/.13))*(1-(c.returning||0)):0),0);
-      gl.uniform1f(u('bridge'),Math.min(1,magic+cat+receive));
+      gl.uniform1f(u('bridge'),Math.min(1,magic+cat+receive+pet));
       gl.uniform1f(u('casting'),index?open:.48*magic+.40*receive);
       gl.uniform1f(u('pet'),pet+magic*(index ? .82 : .53)+.27*receive);
       gl.uniform1f(u('cradle'),scene.kitten?.nest||0);

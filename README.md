@@ -2,7 +2,9 @@
 
 《犹格索托斯的庭院》特莉波卡的非官方 Live2D 半身模型。当前预览专注女仆装，包含待机呼吸、22 个可选动作和小幽灵的同步反应。双眼与三眼可以在动作中平滑切换。
 
-**[观看女仆装演示 · 60 fps](production/preview/Tlipoca-v21.mp4)**　·　[19 组互动图鉴](production/preview/Reactions.jpg)　·　[面部表情](production/preview/Faces.png)　·　[手部近景](production/preview/Hands.png)
+**[女仆装演示 · 60 fps](production/preview/Tlipoca-v22.mp4)**　·　[22 个动作逐个慢放 · 0.5 倍速](production/preview/MotionReview-v22.mp4)　·　[手腕与袖口对比](production/preview/Hands.png)
+
+[19 组互动图鉴](production/preview/Reactions.jpg)　·　[面部表情](production/preview/Faces.png)
 
 ![小黑猫从袖口探头，被特莉波卡捧到脸边](production/preview/Kitten.png)
 

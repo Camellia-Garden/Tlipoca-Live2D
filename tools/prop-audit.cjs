@@ -1,8 +1,9 @@
 // Run against an existing offline build. Override sample times in seconds, e.g.
 // node tools/prop-audit.cjs --happy=1.8,2,2.2 --reap=1,1.5,2 --switch=.3,.7,1.1
 // Compare the same poses at 60 Hz with a previous build:
-// node tools/prop-audit.cjs --html=reports/runtime-v21/v20.html --tag=v20 --baseline --stride=1
-// node tools/prop-audit.cjs --tag=v21 --stride=1
+// node tools/prop-audit.cjs --html=reports/runtime-v22/v21.html --tag=v21 --baseline --stride=1
+// node tools/prop-audit.cjs --tag=v22 --stride=1
+// --all also scans the full timeline of each action, including both ends.
 const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -10,13 +11,13 @@ const {parseArgs}=require('node:util');
 const {values}=parseArgs({options:{
   happy:{type:'string'},reap:{type:'string'},switch:{type:'string'},
   html:{type:'string',default:'Tlipoca.html'},tag:{type:'string',default:''},
-  baseline:{type:'boolean',default:false},
+  all:{type:'boolean',default:false},baseline:{type:'boolean',default:false},
   stride:{type:'string',default:'6'}
 }});
 if(!/^[\w-]*$/.test(values.tag))throw Error('Invalid tag');
 const stride=Number(values.stride);
 if(!Number.isInteger(stride)||stride<1)throw Error('Expected a positive pixel sampling interval in frames');
-const out=path.resolve(__dirname,'../reports/runtime-v21');
+const out=path.resolve(__dirname,'../reports/runtime-v22');
 const file=name=>path.join(out,'prop-'+(values.tag?values.tag+'-':'')+name);
 const schedule={
   Happy:[1.2,1.55,1.72,1.88,2.04,2.22,2.41,2.58,2.76,2.94,3.1,3.24,3.4,3.58,3.76,3.92,4.12,4.33,4.58,5.53],
@@ -42,7 +43,7 @@ function instrumentSkin(){
         void main(){
           paintArm();
           if(auditSkin>.5&&material==2.){
-            float tag=uv.y<-.2?32.:(uv.y<.2?96.:(uv.y<1.5?160.:224.));
+            float tag=uv.y<-.6?12.:(uv.y<-.2?32.:(uv.y<.2?96.:(uv.y<1.5?160.:224.)));
             gl_FragColor.b=stroke>0.?0.:tag/255.;
           }
         }`;
@@ -61,7 +62,7 @@ function instrumentSkin(){
   };
 }
 
-async function capture({first,schedule,stride}){
+async function capture({first,schedule,stride,full=false}){
   const {player,draw}=window.tlipoca;
   const c=document.querySelector('canvas'),gl=c.getContext('webgl');
   player.stop();player.state.auto=false;player.state.follow=false;
@@ -132,7 +133,7 @@ async function capture({first,schedule,stride}){
       gl.uniform1f(bodyTag,0);
       gl.bindBuffer=bind;gl.drawElements=elements;gl.blendColor(...color);gl.blendFuncSeparate(...blend);
     }
-    const visible=[0,0],bounds=[null,null],support=new Set();
+    const visible=[0,0],deep=[0,0],bounds=[null,null],support=new Set();
     const parts=[0,1].map(()=>({forearm:0,wrist:0,palm:0,fingers:0}));
     const names=['forearm','wrist','palm','fingers'];
     for(let i=0,y=1;y<=h;y++)for(let x=1;x<=w;x++,i+=4){
@@ -148,10 +149,13 @@ async function capture({first,schedule,stride}){
         box[2]=Math.max(box[2],x);box[3]=Math.max(box[3],h-y+1);
         // Reject outline and mixed edge samples from the region counts.
         const blue=marked[i+2],region=blue>>6;
-        if(marked[i+hand]<=1&&Math.abs(blue-(32+64*region))<=2)parts[hand][names[region]]++;
+        if(marked[i+hand]<=1){
+          if(Math.abs(blue-12)<=2){deep[hand]++;parts[hand].forearm++}
+          else if(Math.abs(blue-(32+64*region))<=2)parts[hand][names[region]]++;
+        }
       }
     }
-    return {visible,largest:largestIsland(),bounds,parts,support:support.size};
+    return {visible,deep,largest:largestIsland(),bounds,parts,support:support.size};
   }
   function joints(a){
     const p=a.positions,elbow=p[1],wrist=p[9];
@@ -166,7 +170,7 @@ async function capture({first,schedule,stride}){
   }
   const hz=60,stages=[];
   let clock=0;
-  for(const action of [first,first==='Happy'?'Reap':'Happy']){
+  for(const action of full?[first]:[first,first==='Happy'?'Reap':'Happy']){
     const switched=action!==first,name=switched?first+'-to-'+action:action;
     const frames=new Set(schedule[switched?'Switch':action].map(t=>Math.round(t*hz)));
     const close=action==='Happy'&&!switched;
@@ -211,7 +215,7 @@ async function capture({first,schedule,stride}){
   }
   // Keep the original live switch at the end of the lift. Replay
   // separately through the return so the hidden arm can be checked too.
-  if(first==='Happy'){
+  if(!full&&first==='Happy'){
     player.sample(0);player.play(first);
     const rows=[];
     for(let i=0;i<=738;i++){
@@ -297,6 +301,34 @@ async function main(){
       angles:'Degrees. Bend is elbow-wrist to wrist-knuckles in 3D. Tip is projected index relative to wrist in shoulder coordinates. Relative tip angle is the unwrapped bearing span.',
       support:'Columns with visible kitten belly within two pixels above the right hand.',
       right:{},runs:{},returns:{}};
+    if(values.all){
+      const motions=require('../production/model/export/Tlipoca.model3.json').FileReferences.Motions;
+      const names=await page.locator('[data-act]').evaluateAll(all=>all.map(b=>b.dataset.act));
+      const data={};
+      for(const first of names){
+        const length=require('../production/model/export/'+motions[first][0].File).Meta.Duration;
+        const {stages:[{rows}]}=await page.evaluate(capture,{first,stride,full:true,schedule:{[first]:[0,length-1/60]}});
+        const visible=rows.filter(r=>r.visible);
+        data[first]=visible;
+        const split=[0,1].map(j=>{
+          const score=r=>r.visible[j]-r.largest[j];
+          const worst=visible.reduce((a,b)=>score(a)>score(b)?a:b);
+          return score(worst)+' at '+worst.t.toFixed(3);
+        });
+        const buried=[0,1].map(j=>Math.max(...visible.map(r=>r.deep[j])));
+        // Hands may intentionally disappear behind the kitten. Outside
+        // the two prop actions, check both islands and exposed deep skin.
+        if(!values.baseline)for(const r of visible){
+          if(first==='Happy'){
+            if(r.deep[1]>4)throw Error('Forearm through supporting sleeve at '+r.t);
+            if(r.t>1.55&&r.t<3.8&&r.arms[0].bend>80)throw Error('Bent reaching wrist at '+r.t);
+          }else if(first!=='Reap'&&r.visible.some((n,j)=>n-r.largest[j]>32||r.deep[j]>4))
+            throw Error('Split hand or exposed forearm '+first+' '+r.t);
+        }
+        console.log(first,visible.length,'pixels outside largest hand component',...split,'deep forearm',...buried);
+      }
+      fs.writeFileSync(file('hands.json'),JSON.stringify(data,(_,v)=>typeof v==='number'?Number(v.toFixed(4)):v));
+    }
     for(const first of ['Happy','Reap']){
       const {w,h,hz,stages}=await page.evaluate(capture,{first,schedule,stride});
       Object.assign(report,{w,h,hz});

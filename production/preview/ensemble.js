@@ -304,7 +304,9 @@ export function createCast(model,regions,reactions,emit,rig){
       (1-smooth((p.amount-.963)/.037)):0),0);
     // Aim before the growing end reaches the palm. Keep the stow
     // release separate so the lower hand can open as the pole recedes.
-    const caught=mix(smooth((a-.715)/.117),smooth((a-.566)/.047),outward);
+    // Spread the turn over the full collapse of the shaft. Even a
+    // quick switch can now let the low hand slide clear before stowing.
+    const caught=mix(smooth((a-.57)/.262),smooth((a-.566)/.047),outward);
     const shaft=mix(mix(.28,1.04,outward),grip,caught);
     const handle=smooth((a-.57)/.144),blade=smooth((a-.648)/.244);
     const x=high.gx,y=high.gy;

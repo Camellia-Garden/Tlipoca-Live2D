@@ -91,8 +91,8 @@ function handPose(name,s,t,shoulder,bend,base,result){
     // rim, with only the fingertips turned down. The other hand cups
     // the kitten from below, then folds across it at the cheek.
     const guide=pathAt(left?[
-      [0,.56,.4,.5],[.22,.94,.13,.21],[.348,.91,.57,-.23],
-      [.49,.95,.27,.1],[.64,.88,-.04,.25],[.78,.81,-.12,.35],
+      [0,.56,.4,.5],[.22,.94,.13,.21],[.348,.91,.57,-.094],
+      [.49,.95,.25,.19],[.64,.88,-.04,.25],[.78,.81,-.12,.35],
       [.88,.77,-.04,-.17],[1,.66,.50,-.70]
     ]:[
       [0,-.64,.4,.48],[.19,-.51,.107,.66],[.285,-.49,.115,.69],
@@ -130,7 +130,10 @@ function handPose(name,s,t,shoulder,bend,base,result){
     const across=rotate(aimed,[1,0,0]);
     const outward=name==='wave'||holding;
     const flat=unit(mul([-goal[1],goal[0],0],outward?1:-1));
-    const angle=Math.atan2(dot(goal,cross(across,flat)),dot(across,flat));
+    let angle=Math.atan2(dot(goal,cross(across,flat)),dot(across,flat));
+    // The butterfly perch crosses +pi on the way up. Use the continuous
+    // negative branch before weighting the twist, also on the way down.
+    if(name==='perch'&&angle>0)angle-=2*Math.PI;
     const pet=name==='pat'||name==='stroke';
     // Keep the back of the hand in view through the entire stroke.
     const twist=axis(goal,pet?angle+.49:angle*(holding ? .58:name==='dab' ? .38:.66+.18*circle));
@@ -236,7 +239,7 @@ function pose(name,s,t){
     (651+3*s)*(1-t)+t*y+34*Math.sin(2*Math.PI*t),(222-29*s)*(1-t)+t*z+239*k];
   if(name==='cat'){
     wrist=pathAt(s<0?[
-      [0,87,648,251],[.12,16,477,374],[.24,70,140,501],
+      [0,87,648,251],[.12,16,477,374],[.257,70,140,501],
       [.332,158,151,540],[.394,157,211,557],[.47,126,161,566],
       [.55,74,110,567],[.65,19,60,563],[.74,-31,24,497],[.83,-75,-12,378],[.9,-89,-54,298],[1,-59,-167,255]
     ]:[
@@ -291,6 +294,9 @@ function pose(name,s,t){
     pole[0]+=.15*wind+.29*ease((t-.551)/.144)*ease((.89-t)/.14);
     pole[2]+=.36*wind;
   }
+  // Move the reaching elbow out before dipping into the other sleeve,
+  // so the palm and forearm turn together without shifting the opening.
+  if(name==='cat'&&s<0)pole[0]-=.61*ease((t-.09)/.21)*ease((.80-t)/.29);
   if(name==='cat'&&s>0){
     // A palm-up lift draws the elbow out, bringing the heel of the
     // hand into view instead of stacking it directly over the wrist.
@@ -461,7 +467,9 @@ function arm(s){
     if(neutral.offset[name])node.translation=neutral.offset[name];
   }
   for(const clip of g.animations){
-    const steps=clip.name==='blade'?120:samples;
+    // Short direction changes around the cuff and the finger orbit need
+    // closer keys than the single-arc reaches.
+    const steps=clip.name==='cat'?160:['blade','stow'].includes(clip.name)?120:samples;
     const clock=steps===samples?timelines:accessor(Array.from({length:steps+1},(_,i)=>i/steps),'SCALAR',5126,true);
     const poses=Array.from({length:steps+1},(_,i)=>pose(clip.name,s,i/steps));
     const drapeKeys=poses.map((_,i)=>target(clip.name,s)?1-ease(i/steps/(clip.name==='cat' ? .32 : clip.name==='blade'&&s>0 ? .21 : .55)):1);

@@ -36,7 +36,10 @@ async function check(){
     const page=await browser.newPage({offline:true,viewport:{width:1000,height:850}});
     await page.goto(pathToFileURL(output).href);
     await page.waitForFunction(()=>window.tlipoca);
-    const oldFile=process.env.TLIPOCA_V20_HTML;
+    // Compare untouched idle and expression-only animations to the last
+    // version. The optional full comparison is for identical geometry.
+    const control=process.env.TLIPOCA_V21_HTML;
+    const oldFile=control||process.env.TLIPOCA_V20_HTML;
     if(oldFile){
       await page.evaluate(html=>{
         const iframe=document.createElement('iframe');
@@ -45,7 +48,7 @@ async function check(){
       },fs.readFileSync(oldFile,'utf8'));
       await page.waitForFunction(()=>document.querySelector('iframe').contentWindow.tlipoca);
     }
-    const stats=await page.evaluate(()=>{
+    const stats=await page.evaluate(control=>{
       const old=document.querySelector('iframe')?.contentWindow;
       const {player}=tlipoca;
       const read=view=>{
@@ -73,7 +76,8 @@ async function check(){
       let frames=0,changed=0;
       const mismatches=[];
       if(prior){
-        for(const id of Object.keys(tlipoca.reactions))for(const t of [.67,2.2,3.8]){
+        const cases=control?['Listen','Look','Wink','Amazed','Nervous','Victory','Sleep']:Object.keys(tlipoca.reactions);
+        for(const id of cases)for(const t of [.67,2.2,3.8]){
           const a=current(id,t,0),b=prior(id,t,0),n=diff(a,b);
           if(n){
             const i=a.findIndex((v,k)=>v!==b[k]);
@@ -112,7 +116,7 @@ async function check(){
       const response=diff(moving,frozen);
       if(tlipoca.scene.arms[1].cloth.rim.some(v=>v!==0))throw Error('Seek retained velocity');
       return {frames,changed,peak,response,mismatches};
-    });
+    },!!control);
     console.log(stats);
     assert.equal(stats.changed,0,'Maid pose changed');
     assert(stats.peak>25&&stats.peak<=72&&stats.response>350);

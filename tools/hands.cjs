@@ -1,11 +1,11 @@
-// Matched close-ups of the live mesh. Supply the locally built v09 page
+// Matched close-ups of the live mesh. Supply the locally built v21 page
 // in the same environment variable as the paired recording.
 const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const fs=require('node:fs'),path=require('node:path');
 const {output}=require('../production/preview/build-offline.cjs');
 async function capture(){
-  if(!process.env.TLIPOCA_V09_HTML)throw Error('Set TLIPOCA_V09_HTML to a v09 offline preview');
+  if(!process.env.TLIPOCA_V21_HTML)throw Error('Set TLIPOCA_V21_HTML to a v21 offline preview');
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
   try{
     const page=await browser.newPage({viewport:{width:1140,height:900},deviceScaleFactor:2,offline:true});
@@ -15,34 +15,36 @@ async function capture(){
       const frame=document.createElement('iframe');
       frame.style.cssText='position:absolute;left:-1200px;width:1140px;height:900px';
       frame.srcdoc=html;document.body.append(frame);
-    },fs.readFileSync(process.env.TLIPOCA_V09_HTML,'utf8'));
+    },fs.readFileSync(process.env.TLIPOCA_V21_HTML,'utf8'));
     await page.waitForFunction(()=>document.querySelector('iframe').contentWindow.tlipoca);
     const image=await page.evaluate(()=>{
-      const poses=[['Reach',1004,773],['Vow',735,995],['Grab',333,915],['Cuddle',618,1053]];
+      // Centres in the 640 x 842 audit frame. Match the same camera
+      // and live spring trajectory in both revisions, including release.
+      const poses=[['Fluster',38,378,670],['Pat',110,476,344],['Sulky',79,312,521],
+        ['Shy',433,352,542],['Happy',810,445,576]];
       const sheet=document.createElement('canvas');
-      sheet.width=1200;sheet.height=574;
+      sheet.width=1820;sheet.height=650;
       const g=sheet.getContext('2d');
-      g.fillStyle='#28242d';g.fillRect(0,0,1200,574);
+      g.fillStyle='#25232c';g.fillRect(0,0,sheet.width,sheet.height);
       g.textAlign='center';g.textBaseline='middle';
       for(const [j,view] of [document.querySelector('iframe').contentWindow,window].entries()){
         const c=view.document.querySelector('canvas'),p=view.tlipoca.player;
-        c.style.cssText='width:810px;height:1064px';p.stop();
-        const y=54+260*j;
-        g.fillStyle=j?'#ffc7cb':'#d6d1db';g.font='bold 24px sans-serif';
-        g.fillText(j?'v10':'v09',47,y+130);
-        for(const [i,[id,x,y0]] of poses.entries()){
-          const x0=94+276*i;
-          p.sample(0);
-          for(let k=1;k<=12;k++)p.sample(1.8+k/60,id,1.8+k/60,1/60);
-          const scale=Math.min(c.width/1402,c.height/1842);
-          const bg=g.createLinearGradient(0,y,0,y+258);
+        c.style.cssText='width:680px;height:894px';p.stop();p.state.auto=false;p.state.follow=false;
+        const y=68+290*j;
+        g.fillStyle=j?'#ffc7cb':'#dad3df';g.font='bold 28px sans-serif';
+        g.fillText(j?'v22':'v21',52,y+145);
+        for(const [i,[id,frame,x,cy]] of poses.entries()){
+          const x0=110+342*i;
+          p.sample(0);p.play(id);p.tick(0);
+          for(let k=1;k<=frame;k++)p.tick(k*1000/60);
+          if(Math.abs(p.state.elapsed-frame/60)>.0001)throw Error('Frame mismatch '+id);
+          const scale=c.width/640,bg=g.createLinearGradient(0,y,0,y+288);
           bg.addColorStop(0,'#aca5b1');bg.addColorStop(1,'#817b8d');
-          g.fillStyle=bg;g.fillRect(x0,y,274,258);
-          g.drawImage(c,c.width/2+(x-676-252)*scale,c.height+(y0-1752-237)*scale,
-            504*scale,474*scale,x0,y,274,258);
+          g.fillStyle=bg;g.fillRect(x0,y,340,288);
+          g.drawImage(c,(x-85)*scale,(cy-72)*scale,170*scale,144*scale,x0,y,340,288);
           if(!j){
-            g.fillStyle='#faecee';g.font='500 23px Microsoft YaHei';
-            g.fillText(tlipoca.reactions[id].label,x0+137,27);
+            g.fillStyle='#faecee';g.font='500 24px Microsoft YaHei,sans-serif';
+            g.fillText(tlipoca.reactions[id].label+'   ·   '+(frame/60).toFixed(2)+' s',x0+170,34);
           }
         }
       }

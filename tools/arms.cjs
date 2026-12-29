@@ -104,7 +104,7 @@ function inspect(){
     const length=require('../production/model/export/'+clips[action][0].File).Meta.Duration;
     for(const outfit of [0,1]){
       model.parameters.values[0]=outfit;
-      let previous,angleAtCatch;
+      let previous,angleAtCatch,tipVelocity;
       const orbit=[],pickup=[];
       for(let i=0;i<=Math.round(length*60);i++){
         frames++;
@@ -224,6 +224,14 @@ function inspect(){
         const head=[p.x,p.y];
         if(previous){
           const step=Math.max(...arms.map((arm,j)=>span(arm,previous.arms[j])));
+          // Smooth wrist positions can hide a discontinuity in palm roll.
+          // Compare fingertip velocities across three consecutive frames.
+          const velocity=arms.map(({fx,fy},j)=>[fx-previous.arms[j].fx,fy-previous.arms[j].fy]);
+          if(tipVelocity){
+            const acceleration=Math.max(...velocity.map((v,j)=>dist(v,tipVelocity[j])));
+            assert(acceleration<(action==='Reap'?6:3),label+' abrupt fingertip turn '+acceleration);
+          }
+          tipVelocity=velocity;
           maxWristStep=Math.max(maxWristStep,step);
           maxGhostStep=Math.max(maxGhostStep,dist(head,previous.head));
           maxTailStep=Math.max(maxTailStep,dist(tail,previous.tail));
@@ -259,7 +267,23 @@ function inspectHandoffs(contact=false){
   },reactions);
   player.state.hold=true;
   const metrics={};
-  for(const from of Object.keys(reactions))for(const to of Object.keys(reactions)){
+  // Listen, Look and Wink lack an arm track. They must still release
+  // every moving grip, and start the next gesture without a discontinuity.
+  const all=Object.keys(motions).filter(id=>id!=='Idle');
+  // Starting after a look or wink is a complete lift from rest, with no
+  // two-way crossfade. Require the exact unblended drape for each frame.
+  const resting=new Map();
+  for(const id of all){
+    const profile=[];
+    player.sample(contact?1.9:0);
+    player.play(id);
+    for(let i=0;i<=108;i++){
+      player.tick(i*1000/60);
+      profile.push(scene.arms.map(a=>a.drape));
+    }
+    resting.set(id,profile);
+  }
+  for(const from of all)for(const to of all){
     if(from===to)continue;
     pairs++;
     const stroke={Moved:3.1,Grab:3.18,Butterfly:3.5,Pat:4,Fluster:4.65};
@@ -283,12 +307,14 @@ function inspectHandoffs(contact=false){
         measure('wristStep',Math.max(...arms.map((a,j)=>span(a,previous.arms[j]))));
         measure('ghostStep',Math.hypot(p.x-previous.p.x,p.y-previous.p.y));
         measure('rimStep',Math.max(...arms.map((a,j)=>dist(a.cloth.rim,previous.arms[j].cloth.rim))));
-        measure('hemStep',Math.max(...arms.map((a,j)=>Math.abs(a.drape-previous.arms[j].drape))));
+        if(!reactions[from])assert.deepEqual(arms.map(a=>a.drape),resting.get(to)[i],from+' to '+to+' drape '+i);
+        else measure('hemStep',Math.max(...arms.map((a,j)=>Math.abs(a.drape-previous.arms[j].drape))));
       }
       previous={arms,p};
     }
-    assert.equal(scene.layers.length,1);
-    assert.equal(scene.layers[0].name,to);
+    assert.equal(player.state.action,to);
+    assert.equal(scene.layers.length,reactions[to]?1:0);
+    if(reactions[to])assert.equal(scene.layers[0].name,to);
   }
   console.log({contact,pairs,frames,metrics});
   assert(metrics.minHandGap[0]>24&&metrics.minWristGap[0]>115);
