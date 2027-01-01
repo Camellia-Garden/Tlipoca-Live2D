@@ -51,5 +51,28 @@ module.exports=async function stage(page){
     await click('fullscreen');
     await page.waitForFunction(()=>!document.fullscreenElement);
   }
+  await click('follow');
+  // Check both cameras away from the saturated edges. The direction at
+  // mid-height changes because the face close-up moves the eye line.
+  const tracking=await page.evaluate(()=>{
+    const {player,snapshot}=tlipoca;
+    const c=document.querySelector('canvas');
+    return [0,1].map(zoom=>{
+      document.querySelector('[data-id="zoom"] button[value="'+zoom+'"]').click();
+      player.sample(0);player.pause(false);
+      const box=c.getBoundingClientRect();
+      c.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',
+        clientX:box.x+box.width*.72,clientY:box.y+box.height*.5}));
+      for(let i=0;i<=24;i++)player.tick(i*50);
+      const target=snapshot().params;
+      c.dispatchEvent(new PointerEvent('pointerleave'));
+      for(let i=25;i<=54;i++)player.tick(i*50);
+      return {x:target.ParamEyeBallX,y:target.ParamEyeBallY,tilt:target.ParamAngleZ,
+        reset:snapshot().params.ParamEyeBallX};
+    });
+  });
+  assert(tracking.every(v=>v.x>.62&&v.tilt<-10&&Math.abs(v.reset)<.02),JSON.stringify(tracking));
+  assert(tracking[0].y<-.55&&tracking[1].y>.1,JSON.stringify(tracking));
+  console.log('Tracking',tracking);
   console.log('Stage',sizes.length,'layouts, fullscreen',full);
 };

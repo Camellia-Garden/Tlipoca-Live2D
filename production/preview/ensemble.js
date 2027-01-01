@@ -69,11 +69,11 @@ export function createCast(model,regions,reactions,emit,rig){
     }
     return points.length?{points,buffer:v.slice()}:null;
   });
-  // Work in portrait units on top of Core's native breath. The collar
-  // rises ahead of the chin, the chest opens slightly, and the extra
-  // translation vanishes before the bottom of the skirt.
-  const torso=y=>1-smooth((y-920)/640);
-  const chest=y=>smooth((y-578)/257)*(1-smooth((y-918)/415));
+  // The native breath already lifts the whole upper body. Keep the
+  // expansion near the sternum and ease it out towards the sleeve seams.
+  const torso=y=>1-smooth((y-1110)/660);
+  const chest=y=>smooth((y-586)/242)*(1-smooth((y-895)/280));
+  const sideFalloff=(x,y)=>smooth((Math.abs(x-665)-44)/136)*smooth((y-732)/189);
   const airWeights=d.ids.map((id,i)=>{
     if(!/^Maid_|^Reaper_/.test(id))return null;
     const curl=/^Maid_Curl/.test(id),hair=id==='Maid_Hair'||curl;
@@ -82,29 +82,31 @@ export function createCast(model,regions,reactions,emit,rig){
       const x=ci.CanvasOriginX+v[j]*U,y=ci.CanvasOriginY-v[j+1]*U;
       const side=Math.sign(x-665),width=smooth(Math.abs(x-665)/186);
       const end=curl?smooth((y-450)/394):0;
-      points.push({j,w:hair?1:torso(y),ch:hair?0:chest(y),
-        out:hair?0:side*width*chest(y),end,side});
+      const outer=sideFalloff(x,y);
+      points.push({j,w:hair?1:torso(y),ch:hair?0:chest(y),outer,
+        out:hair?0:side*width*chest(y)*(1-.57*outer),end,side});
     }
     return points;
   });
   function registerFace([lag=0,drift=0]=[],reach=0){
     const air=param('ParamBreath')||0;
-    headLift=9.2*air+10*lag;
-    const fill=15.6*air-headLift;
+    headLift=-6.2*air+5.5*lag;
+    // In a two-hand hold retain a common rise for shoulders, wrists
+    // and the prop. Free arms hang from the sides of the ribcage.
+    const open=1-smooth(reach/.42);
+    const fill=(1.5+10.9*open)*air-headLift;
     const height=y=>torso(y)*headLift+chest(y)*fill;
     shoulderLift=height(1010);waistLift=height(1140);
-    // Hands in contact with a prop share the lift. Limit their sideways
-    // spread while carrying it, leaving the resting sleeves free.
-    const expand=5.3*air*(1-.88*reach);
+    const expand=(.7+7.1*open)*air;
     const {point}=head();
     for(const [i,mesh] of registered.entries()){
       if(!mesh)continue;
       const {points,buffer}=mesh;
       buffer.set(d.vertexPositions[i]);
       const weights=airWeights[i];
-      if(weights)for(const {j,w,ch,out,end,side} of weights){
+      if(weights)for(const {j,w,ch,out,end,side,outer} of weights){
         buffer[j]+=(out*expand+side*end*(2.2*air-7*drift))/U;
-        buffer[j+1]+=(w*headLift+ch*fill+end*11*(drift-lag))/U;
+        buffer[j+1]+=(w*headLift+ch*fill*(1-.93*open*outer)+end*6*(drift-lag))/U;
       }
       for(const {x,y,j,w} of points){
         const [X,Y]=point(x,y);
@@ -163,7 +165,7 @@ export function createCast(model,regions,reactions,emit,rig){
       default:return 0;
     }
   }
-  function drive(bone,samples,t){
+  function drive(bone,samples,t,relax){
     const dir=bone.dir,side=dir<0?0:1;
     const parts=samples.flatMap(({name,amount,mix,trail=mix,returning,beat})=>{
       const gesture=reactions[name]?.gesture;
@@ -191,7 +193,7 @@ export function createCast(model,regions,reactions,emit,rig){
     // fabric still trails in the direction of travel through drag above.
     const grips=parts.map(p=>p.gesture==='cat'&&p.returning?
       {...p,returning:p.returning*(1-smooth((p.u-.12)/.18))}:p);
-    const rigPose=rig.combine(grips,side,t);
+    const rigPose=rig.combine(grips,side,t,relax);
     const [root]=rigPose.positions,wrist=rigPose.positions[9];
     const reach=(wrist[0]-root[0])*1000;
     const height=smooth((wrist[1]-root[1]+.651+.003*dir)/.85);
@@ -232,7 +234,9 @@ export function createCast(model,regions,reactions,emit,rig){
     const reach=samples.reduce((v,c)=>v+(reactions[c.name]?.gesture?c.mix*c.amount:0),0);
     registerFace(cue.breathTrail,reach);
     const reaper=param('ParamOutfit')>.5;
-    const drives=bones.map(bone=>drive(bone,samples,time));
+    const air=param('ParamBreath')||0,lag=cue.breathTrail?.[0]||0;
+    const relax=(air-.42*lag)*(1-smooth(reach/.32));
+    const drives=bones.map(bone=>drive(bone,samples,time,relax));
     dress(drives);
     const body=shoulder();
     const arms=drives.map(driver=>solve(driver,body));

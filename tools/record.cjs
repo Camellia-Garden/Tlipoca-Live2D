@@ -7,45 +7,58 @@ const {pathToFileURL}=require('node:url');
 const {build,output}=require('../production/preview/build-offline.cjs');
 // Optional paired comparison. Supply an offline page built at the previous revision.
 const idle=process.argv.includes('--idle');
-const compare=idle?process.env.TLIPOCA_V22_HTML:process.env.TLIPOCA_V21_HTML;
+const compare=idle?process.env.TLIPOCA_V23_HTML:process.env.TLIPOCA_V21_HTML;
 // Optional slow-motion details. Keep each crop fixed across both versions.
 const detail=process.argv.includes('--detail');
 if(detail&&(idle||!compare))throw Error('--detail requires TLIPOCA_V21_HTML');
-const filename=idle?(compare?'Breath-v22-v23.mp4':'Tlipoca-v23.mp4'):
+const filename=idle?(compare?'Breath-v23-v24.mp4':'Tlipoca-v24.mp4'):
   detail?'Wrists-v21-v22.mp4':compare?'Gestures-v21-v22.mp4':'Tlipoca-v22.mp4';
 const file=path.join(__dirname,'../production/preview',filename);
-// Compare three breaths at the same scale, with both views aligned in
-// illustration coordinates. The previous camera cropped 18 units lower.
+// Same camera and pointer path. Keep both complete sleeve hems on screen.
 async function compareIdle(page){
   return page.evaluate(async()=>{
     const dst=document.createElement('canvas');
-    dst.width=1280;dst.height=800;
+    dst.width=1280;dst.height=900;
     const g=dst.getContext('2d',{alpha:false});
     g.imageSmoothingQuality='high';
     g.font='500 24px Microsoft YaHei';g.textAlign='center';
     const panels=[document.querySelector('iframe').contentWindow,window].map((tab,i)=>{
       const {player}=tab.tlipoca,c=tab.document.querySelector('canvas');
-      player.stop();player.state.auto=player.state.follow=false;
-      c.style.cssText='width:810px;height:1080px';
+      player.stop();player.state.auto=false;player.state.follow=true;
+      c.style.cssText='width:800px;height:1050px';
       player.sample(0);player.pause(false);
       const x=i*640;
       const bg=g.createRadialGradient(x+320,390,8,x+320,390,570);
       bg.addColorStop(0,'#978198');bg.addColorStop(1,'#32293f');
-      const unit=Math.min(c.width/1402,c.height/1842);
-      const top=c.height-(1770-30-(i?0:18))*unit;
-      const crop=854*unit;
-      return t=>{
+      const box=c.getBoundingClientRect();
+      return (t,u,v)=>{
+        if(u!==undefined)c.dispatchEvent(new tab.PointerEvent('pointermove',{
+          pointerType:'mouse',clientX:box.x+u*box.width,clientY:box.y+v*box.height}));
+        else if(t===16000)c.dispatchEvent(new tab.PointerEvent('pointerleave'));
         player.tick(t);
-        g.fillStyle=bg;g.fillRect(x,0,640,800);
-        g.drawImage(c,c.width/2-22*unit-crop/2,top,crop,crop*740/640,x,60,640,740);
+        g.fillStyle=bg;g.fillRect(x,0,640,900);
+        g.drawImage(c,x,60,640,840);
+        if(u!==undefined){
+          g.beginPath();g.arc(x+u*640,60+v*840,8,0,2*Math.PI);
+          g.fillStyle='#fde1dc';g.strokeStyle='#442137';g.lineWidth=2;g.fill();g.stroke();
+        }
         g.fillStyle=i?'#352339':'#241e30';g.fillRect(x,0,640,60);
         g.fillStyle=i?'#ffd2d4':'#e6dae7';
-        g.fillText(i?'v23    ·    新版呼吸':'v22    ·    旧版呼吸',x+320,39);
+        g.fillText((i?'v24':'v23')+(t<9000?'    ·    待机呼吸':t<16000?'    ·    视线跟随':'    ·    回正'),x+320,39);
       };
     });
-    const total=13.35*60;
+    const total=18.45*60;
+    const path=[[9,.07,.22],[10,.17,.12],[11.5,.84,.21],[12.5,.85,.75],
+      [14,.22,.67],[15.3,.74,.09],[16,.99,.19]];
     for(let frame=0;frame<total;frame++){
-      for(const panel of panels)panel(frame*1000/60);
+      const t=frame/60;
+      let u,v;
+      if(t>=9&&t<16){
+        const k=path.findIndex(p=>p[0]>t),[a,x,y]=path[k-1],[b,r,s]=path[k];
+        const w=(1-Math.cos(Math.PI*(t-a)/(b-a)))/2;
+        u=x+(r-x)*w;v=y+(s-y)*w;
+      }
+      for(const panel of panels)panel(frame*1000/60,u,v);
       g.fillStyle='#ffeaf285';g.fillRect(639,0,2,dst.height);
       await window.sendFrame(dst.toDataURL('image/jpeg',.96).split(',')[1]);
     }
@@ -211,7 +224,7 @@ async function record(){
       await new Promise(resolve=>{v.onseeked=resolve;v.currentTime=v.duration-.1});
       return [v.videoWidth,v.videoHeight,v.duration];
     });
-    const [w,h]=idle?(compare?[1280,800]:[1440,900]):compare?[1080,800]:[810,1160];
+    const [w,h]=idle?(compare?[1280,900]:[1440,900]):compare?[1080,800]:[810,1160];
     if(info[0]!==w||info[1]!==h||Math.round(info[2]*60)!==frames)throw Error('Unexpected output '+info);
     console.log(file,info);
   }finally{ffmpeg.stdin.end();await browser.close()}

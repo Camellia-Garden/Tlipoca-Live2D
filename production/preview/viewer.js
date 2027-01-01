@@ -628,7 +628,8 @@ async function start(){
     gl.uniform2f(center,zoom?(666-ci.CanvasOriginX)/units:0,zoom?(ci.CanvasOriginY-403)/units:(h/s-ci.CanvasHeight)/(2*units));
     gl.uniform4fv(expression,scene.expression);
     gl.uniform4fv(emotion,scene.emotion);
-    gl.uniform2f(gaze,p.values[gazeX],p.values[gazeY]);
+    const focus=cue.focus||0;
+    gl.uniform2f(gaze,p.values[gazeX]*(1+.42*focus),p.values[gazeY]*(1+.49*focus));
     {
       // One persistent texture changes depth in the clear space outside
       // the shoulder. A hidden spirit must never mask the hands in front.

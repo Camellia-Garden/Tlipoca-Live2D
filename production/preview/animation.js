@@ -34,7 +34,7 @@ export function createPlayer(model,motions,draw,reactions={}){
   const clips=Object.fromEntries(Object.entries(motions).map(([key,m])=>[key,compileClip(m)]));
   const p=model.parameters,index=Object.fromEntries(p.ids.map((id,i)=>[id,i]));
   const state={time:0,paused:false,auto:true,follow:true,action:'',elapsed:0,hold:false,held:false};
-  const target={x:0,y:0,inside:false},follow={x:0,y:0,weight:0,tilt:0,lean:0,nod:0};
+  const target={x:0,y:0,inside:false},follow={x:0,y:0,weight:0,focus:0,tilt:0,lean:0,nod:0};
   const actions=Object.keys(clips).filter(name=>name!=='Idle');
   // Leave large prop entrances and strong reactions to explicit selection.
   const automatic=actions.filter(name=>['Listen','Look','Vow','Victory','Butterfly'].includes(name));
@@ -112,11 +112,13 @@ export function createPlayer(model,motions,draw,reactions={}){
     const wanted=state.follow&&target.inside;
     const chase=(v,to,lag)=>blend(v,to,1-Math.exp(-dt/lag));
     follow.weight=chase(follow.weight,wanted?1:0,wanted ? .11 : .32);
+    // Extra eye travel belongs to pointer tracking, never to a scripted gaze.
+    follow.focus=chase(follow.focus,wanted&&!state.action&&!release?1:0,.14);
     follow.x=chase(follow.x,wanted?target.x:0,.105);
     follow.y=chase(follow.y,wanted?target.y:0,.125);
-    follow.tilt=chase(follow.tilt,-follow.x*15,.30);
-    follow.nod=chase(follow.nod,follow.y*13,.31);
-    follow.lean=chase(follow.lean,-follow.x*5.9,.46);
+    follow.tilt=chase(follow.tilt,-follow.x*22,.26);
+    follow.nod=chase(follow.nod,follow.y*20,.27);
+    follow.lean=chase(follow.lean,-follow.x*7.6,.44);
     idle.ParamEyeBallX=blend(idle.ParamEyeBallX,follow.x,follow.weight);
     idle.ParamEyeBallY=blend(idle.ParamEyeBallY,follow.y,follow.weight);
     idle.ParamAngleZ=idle.ParamAngleZ*(1-.62*follow.weight)+follow.tilt;
@@ -197,7 +199,7 @@ export function createPlayer(model,motions,draw,reactions={}){
     const air=clips.Idle,phase=state.time%air.length;
     const past=delay=>air.sample(phase+air.length-delay).ParamBreath;
     const breathTrail=[past(.145)-idle.ParamBreath,past(.29)-idle.ParamBreath];
-    draw(renderDelta,{seek:state.paused&&renderDelta===0,time:state.time,layers,action,elapsed,length,companion,breathTrail});
+    draw(renderDelta,{seek:state.paused&&renderDelta===0,time:state.time,layers,action,elapsed,length,companion,breathTrail,focus:follow.focus});
   }
   function tick(now){
     if(state.paused||document.hidden){last=null;return}
@@ -211,8 +213,15 @@ export function createPlayer(model,motions,draw,reactions={}){
   function pointer(e){
     if(e.pointerType==='touch')return;
     const box=document.querySelector('canvas').getBoundingClientRect();
-    target.x=clamp((e.clientX-box.left)/box.width*2-1,-1,1);
-    target.y=clamp(.65-2*(e.clientY-box.top)/box.height,-1,1);
+    // Aim from the painted eyes, including the bottom-aligned framing
+    // on tall canvases. Ease into the limits before the pointer hits an edge.
+    const close=document.querySelector('[data-id="zoom"] [aria-pressed="true"]')?.value==='1';
+    const scale=close?Math.min(box.width/850,box.height/860):Math.min(box.width/1402,box.height/1842);
+    if(!(scale>0))return;
+    const eyeY=close?box.height/2+58*scale:box.height-(1770-461)*scale;
+    const dx=e.clientX-box.left-box.width/2,dy=eyeY-(e.clientY-box.top);
+    target.x=Math.tanh(1.85*dx/Math.min(box.width*.5,(close?420:730)*scale));
+    target.y=Math.tanh(1.7*dy/Math.max(1,dy>0?eyeY:Math.min(box.height-eyeY,740*scale)));
     target.inside=true;
   }
   document.addEventListener('visibilitychange',()=>{last=null;resetTarget()});

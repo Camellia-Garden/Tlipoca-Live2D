@@ -2,7 +2,7 @@
 
 《犹格索托斯的庭院》特莉波卡的非官方 Live2D 女仆装半身模型。在月夜庭院中，她会呼吸、眨眼、跟随视线，小幽灵会跟着她的动作变换神情。可选 22 个动作，双眼和三眼可以随时平滑切换。
 
-**[待机呼吸演示 · 32 秒 · 60 fps](production/preview/Tlipoca-v23.mp4)**　·　[新旧呼吸同屏对比](production/preview/Breath-v22-v23.mp4)　·　[19 组互动图鉴](production/preview/Reactions.jpg)　·　[面部表情](production/preview/Faces.png)
+**[待机呼吸演示 · 32 秒 · 60 fps](production/preview/Tlipoca-v24.mp4)**　·　[呼吸与视线跟随对比](production/preview/Breath-v23-v24.mp4)　·　[19 组互动图鉴](production/preview/Reactions.jpg)　·　[面部表情](production/preview/Faces.png)
 
 ![特莉波卡与小幽灵在月夜庭院中待机，右侧为动作和视图面板](production/preview/Tlipoca.png)
 
@@ -20,7 +20,8 @@ node production/preview/build-offline.cjs
 
 ## 预览操作
 
-- 关闭「自主动作」和「视线跟随」，可以单独欣赏 32 秒的待机循环。留意领结和肩膀先抬起，发卷随后轻轻回落。
+- 关闭「自主动作」和「视线跟随」，可以单独欣赏 32 秒的待机循环。吸气时领结轻轻抬起，双臂自然下垂，指尖和袖口只跟着微动。
+- 开启「视线跟随」后，在人物附近移动鼠标。她会先抬眼，头和肩膀稍后跟上，移开鼠标就会慢慢回正。
 - 在动作面板上选择动作。开启「保持动作」会停在关键姿势，呼吸继续。左下角的回转箭头让她收起动作，暂停键可定格整幅画面。
 - 点击人物让她眨单眼。画面右上角可以隐藏面板或进入全屏，按 Esc 可恢复面板。
 

@@ -56,7 +56,9 @@ module.exports=async function checkFace(){
     const scene=rig.prepare({time,layers,breathTrail:[past(.145),past(.29)]});
     if(idle){
       const [a,b]=scene.arms.map(arm=>arm.origin);
-      cycle.push({air:values.ParamBreath,head:head()[1],chest:chest()[1],
+      const wrists=scene.arms.map(({wx,wy,sx,sy,origin,rotation:[c,s]})=>
+        origin[1]+(wx-sx)*s+(wy-sy)*c);
+      cycle.push({leftWrist:wrists[0],rightWrist:wrists[1],air:values.ParamBreath,head:head()[1],chest:chest()[1],
         waist:waist()[1],hem:hem()[1],width:b[0]-a[0],shoulder:(a[1]+b[1])/2});
     }
     if(scene.arms.length!==2||scene.reaper)throw Error('Wrong arm rig');
@@ -126,7 +128,7 @@ module.exports=async function checkFace(){
     }
   }
   for(const x of [-1,1])for(const y of [-1,1])for(const breath of [0,1])
-    inspect({ParamAngleZ:-15*x,ParamAngleY:13*y,ParamBodyAngleZ:-5.9*x,ParamBreath:breath,
+    inspect({ParamAngleZ:-22*x,ParamAngleY:20*y,ParamBodyAngleZ:-7.6*x,ParamBreath:breath,
       ParamEyeLOpen:0,ParamEyeROpen:0,ParamEyeMode:breath,ParamOutfit:0});
   if(model===m)throw Error('Test mutated viewer');
   m.release();
@@ -141,8 +143,10 @@ module.exports=async function checkFace(){
     if(trace.some((v,i)=>i&&Math.abs(v-trace[i-1])>.8))throw Error('Idle jump '+key);
   }
   const peaks=cycle.filter(({air},i)=>air>cycle[i-1]?.air&&air>=cycle[i+1]?.air);
-  if(peaks.length!==7||!(span.chest>30&&span.chest<39&&span.head<span.chest&&span.head>24&&
-     span.shoulder>30&&span.waist<span.head&&span.hem<6&&span.width>5&&span.width<12))
+  const wrist=Math.max(span.leftWrist,span.rightWrist);
+  if(peaks.length!==7||!(span.chest>25&&span.chest<32&&span.head>11&&span.head<.7*span.chest&&
+     span.shoulder>13&&span.shoulder<.75*span.chest&&span.waist<span.head&&span.hem<5&&
+     span.width>4&&span.width<9&&wrist<span.chest*.34&&Math.min(span.leftWrist,span.rightWrist)>2))
     throw Error('Breathing shape '+JSON.stringify(span));
   return {samples,maxError,meshes:ids.length,peakShoulderTravel,maxShoulderOffset,minAreaRatio,maxAreaRatio,span};
 };

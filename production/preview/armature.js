@@ -29,7 +29,7 @@ export function loadArms(g){
   }))}));
   // Interpolate local transforms before forward kinematics. Mixing the
   // projected vertices would shorten the arm half way through a large turn.
-  function combine(samples,side,time=0){
+  function combine(samples,side,time=0,unbend=0){
     const {bind,bones,mesh}=skins[side];
     const tracksAt=samples.map(v=>({...v,clip:tracks.get(v.gesture)}));
     const rotations=[],positions=[],matrices=new Float32Array(16*bones.length);
@@ -97,7 +97,15 @@ export function loadArms(g){
         for(let j=0;j<4;j++)sum[j]+=q[j]*mix;
       }
       const len=Math.hypot(...sum),local=sum.map(x=>x/len);
-      const q=i===0&&arcOut?product(turn,local):local;
+      let q=i===0&&arcOut?product(turn,local):local;
+      // Opening the elbow slightly as the chest rises lets the cuff
+      // hang lower. Share the bend across the elbow rings and counter
+      // rotate the wrist so the fingers keep their resting orientation.
+      if(unbend&&i>=1&&i<=9){
+        const amount=unbend*(i===1?1:i===9?-.9:(i-1)/8);
+        const x=.029*amount,z=-sign*.003*amount;
+        q=product([Math.sin(x),0,0,Math.cos(x)],product([0,0,Math.sin(z),Math.cos(z)],q));
+      }
       const parent=bones[i].parent;
       const pos=positions[i]=parent<0?delta:add(positions[parent],rotate(rotations[parent],delta));
       const world=rotations[i]=parent<0?q:product(rotations[parent],q);
