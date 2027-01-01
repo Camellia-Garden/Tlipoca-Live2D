@@ -1,3 +1,4 @@
+import {setupStage} from './stage.js';
 import {spiritSurface} from './spirit.js';
 // Minimal viewer for this model's ordinary, unmasked ArtMeshes.
 import {loadArms,armPainter} from './armature.js';
@@ -624,7 +625,7 @@ async function start(){
     gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const s=zoom?Math.min(w/850,h/860):Math.min(w/(ci.CanvasWidth+50),h/(ci.CanvasHeight+72));
     gl.uniform2f(scale,2*s*units/w,2*s*units/h);
-    gl.uniform2f(center,zoom?(666-ci.CanvasOriginX)/units:0,zoom?(ci.CanvasOriginY-403)/units:(h/s-ci.CanvasHeight+36)/(2*units));
+    gl.uniform2f(center,zoom?(666-ci.CanvasOriginX)/units:0,zoom?(ci.CanvasOriginY-403)/units:(h/s-ci.CanvasHeight)/(2*units));
     gl.uniform4fv(expression,scene.expression);
     gl.uniform4fv(emotion,scene.emotion);
     gl.uniform2f(gaze,p.values[gazeX],p.values[gazeY]);
@@ -697,7 +698,7 @@ async function start(){
       frontCloth(d.ids.indexOf(scene.reaper?'Reaper_Cape':'Maid_Dress'),scene.reaper?-2:-1);
       gl.colorMask(true,true,true,true);
       const cx=zoom?666:ci.CanvasOriginX;
-      const cy=zoom?403:ci.CanvasOriginY-(h/s-ci.CanvasHeight+36)/2;
+      const cy=zoom?403:ci.CanvasOriginY-(h/s-ci.CanvasHeight)/2;
       const origin=[cx-w/(2*s),cy-h/(2*s)];
       // Keep the companion outside the costume. Only the fingertips at
       // contact may overlap its lower contour. Preserve cuff depth elsewhere.
@@ -770,12 +771,13 @@ async function start(){
     }
   }
   const player=createPlayer(model,clips,draw,reactions);
+  setupStage(player,canvas);
   new ResizeObserver(()=>draw()).observe(canvas);
   window.tlipoca={model,moc,rig,player,get scene(){return activeScene},draw,reactions,get layers(){return cue.layers},get eyePhase(){return eyePhase},snapshot:()=>({
     params:Object.fromEntries(p.ids.map((id,i)=>[id,p.values[i]])),
     meshes:d.ids.map((id,i)=>({id,opacity:d.opacities[i],vertices:Array.from(cast.vertices(i))}))
   })};
-  status.textContent='Cubism Core　·　48 个手臂关节　·　'+Object.keys(clips).filter(id=>id!=='Idle').length+' 个动作';
+  status.textContent='';
   status.classList.add('ready');
 }
 start().catch(e=>{status.textContent=e.message;console.error(e)});

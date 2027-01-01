@@ -36,7 +36,8 @@ export function createPlayer(model,motions,draw,reactions={}){
   const state={time:0,paused:false,auto:true,follow:true,action:'',elapsed:0,hold:false,held:false};
   const target={x:0,y:0,inside:false},follow={x:0,y:0,weight:0,tilt:0,lean:0,nod:0};
   const actions=Object.keys(clips).filter(name=>name!=='Idle');
-  const automatic=actions.filter(name=>!['Wink','Reap','Moved','Dream','Sleep','Grab','Pat'].includes(name));
+  // Leave large prop entrances and strong reactions to explicit selection.
+  const automatic=actions.filter(name=>['Listen','Look','Vow','Victory','Butterfly'].includes(name));
   let layers=[],manual=false,release=0,releaseLength=1.3;
   let sequence=0,samples=[],source=[],velocity={},initialVelocity={};
   const duration=id=>clips[id].length;
@@ -58,7 +59,7 @@ export function createPlayer(model,motions,draw,reactions={}){
     for(const b of actionButtons)b.setAttribute('aria-pressed',String(b===current));
     label.textContent=state.paused?'已暂停':current?current.textContent:'待机';
     const pause=document.querySelector('#pause');
-    pause.textContent=state.paused?'继续':'暂停';
+    pause.textContent=pause.title=state.paused?'继续':'暂停';
     pause.setAttribute('aria-pressed',String(state.paused));
   }
   function pause(on){state.paused=on;last=null;sync()}
@@ -190,7 +191,13 @@ export function createPlayer(model,motions,draw,reactions={}){
     const offset=action==='Listen'?[-84,-48,0]:action==='Look'?[pose.ParamEyeBallX*42,-pose.ParamEyeBallY*52,0]:
       action==='Wink'?[-48,-74,1]:[0,0,0];
     companion=offset.map((v,i)=>blend(origin[i],lead*v,ease(age/.38)));
-    draw(renderDelta,{seek:state.paused&&renderDelta===0,time:state.time,layers,action,elapsed,length,companion});
+    // Sample secondary movement on the breathing clock, even during holds.
+    // Use the previous cycle for negative offsets so seeking and wrapping
+    // produce exactly the same pose as continuous playback.
+    const air=clips.Idle,phase=state.time%air.length;
+    const past=delay=>air.sample(phase+air.length-delay).ParamBreath;
+    const breathTrail=[past(.145)-idle.ParamBreath,past(.29)-idle.ParamBreath];
+    draw(renderDelta,{seek:state.paused&&renderDelta===0,time:state.time,layers,action,elapsed,length,companion,breathTrail});
   }
   function tick(now){
     if(state.paused||document.hidden){last=null;return}

@@ -6,23 +6,100 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {build,output}=require('../production/preview/build-offline.cjs');
 // Optional paired comparison. Supply an offline page built at the previous revision.
-const compare=process.env.TLIPOCA_V21_HTML;
+const idle=process.argv.includes('--idle');
+const compare=idle?process.env.TLIPOCA_V22_HTML:process.env.TLIPOCA_V21_HTML;
 // Optional slow-motion details. Keep each crop fixed across both versions.
 const detail=process.argv.includes('--detail');
-if(detail&&!compare)throw Error('--detail requires TLIPOCA_V21_HTML');
-const file=path.join(__dirname,'../production/preview',detail?'Wrists-v21-v22.mp4':compare?'Gestures-v21-v22.mp4':'Tlipoca-v22.mp4');
+if(detail&&(idle||!compare))throw Error('--detail requires TLIPOCA_V21_HTML');
+const filename=idle?(compare?'Breath-v22-v23.mp4':'Tlipoca-v23.mp4'):
+  detail?'Wrists-v21-v22.mp4':compare?'Gestures-v21-v22.mp4':'Tlipoca-v22.mp4';
+const file=path.join(__dirname,'../production/preview',filename);
+// Compare three breaths at the same scale, with both views aligned in
+// illustration coordinates. The previous camera cropped 18 units lower.
+async function compareIdle(page){
+  return page.evaluate(async()=>{
+    const dst=document.createElement('canvas');
+    dst.width=1280;dst.height=800;
+    const g=dst.getContext('2d',{alpha:false});
+    g.imageSmoothingQuality='high';
+    g.font='500 24px Microsoft YaHei';g.textAlign='center';
+    const panels=[document.querySelector('iframe').contentWindow,window].map((tab,i)=>{
+      const {player}=tab.tlipoca,c=tab.document.querySelector('canvas');
+      player.stop();player.state.auto=player.state.follow=false;
+      c.style.cssText='width:810px;height:1080px';
+      player.sample(0);player.pause(false);
+      const x=i*640;
+      const bg=g.createRadialGradient(x+320,390,8,x+320,390,570);
+      bg.addColorStop(0,'#978198');bg.addColorStop(1,'#32293f');
+      const unit=Math.min(c.width/1402,c.height/1842);
+      const top=c.height-(1770-30-(i?0:18))*unit;
+      const crop=854*unit;
+      return t=>{
+        player.tick(t);
+        g.fillStyle=bg;g.fillRect(x,0,640,800);
+        g.drawImage(c,c.width/2-22*unit-crop/2,top,crop,crop*740/640,x,60,640,740);
+        g.fillStyle=i?'#352339':'#241e30';g.fillRect(x,0,640,60);
+        g.fillStyle=i?'#ffd2d4':'#e6dae7';
+        g.fillText(i?'v23    ·    新版呼吸':'v22    ·    旧版呼吸',x+320,39);
+      };
+    });
+    const total=13.35*60;
+    for(let frame=0;frame<total;frame++){
+      for(const panel of panels)panel(frame*1000/60);
+      g.fillStyle='#ffeaf285';g.fillRect(639,0,2,dst.height);
+      await window.sendFrame(dst.toDataURL('image/jpeg',.96).split(',')[1]);
+    }
+    return total;
+  });
+}
+// Keep the same framing and controls as the actual WebGL preview. During
+// uninterrupted idle the UI is static, so take a single background plate.
+async function recordIdle(page){
+  await page.evaluate(()=>{
+    const {player}=tlipoca;
+    player.stop();
+    for(const id of ['auto','follow']){
+      const input=document.getElementById(id);
+      if(input.checked)input.click();
+    }
+    player.sample(0);player.pause(false);
+    document.querySelector('canvas').style.visibility='hidden';
+  });
+  await page.waitForTimeout(300);
+  const plate=await page.screenshot({type:'png'});
+  return page.evaluate(async base64=>{
+    const {player}=tlipoca,src=document.querySelector('canvas');
+    const bg=new Image();
+    bg.src='data:image/png;base64,'+base64;await bg.decode();
+    src.style.visibility='';
+    const box=src.getBoundingClientRect(),dst=document.createElement('canvas');
+    dst.width=bg.width;dst.height=bg.height;
+    const g=dst.getContext('2d',{alpha:false});
+    g.imageSmoothingQuality='high';
+    const clip=await (await fetch(tlipocaFiles.Motions.Idle[0].File)).json();
+    const total=Math.round(clip.Meta.Duration*60);
+    for(let i=0;i<total;i++){
+      player.tick(i*1000/60);
+      if(player.state.action||Math.abs(player.state.time-i/60)>1e-6)throw Error('Idle capture drift');
+      g.drawImage(bg,0,0);
+      g.drawImage(src,box.x,box.y,box.width,box.height);
+      await window.sendFrame(dst.toDataURL('image/jpeg',.96).split(',')[1]);
+    }
+    return total;
+  },plate.toString('base64'));
+}
 async function record(){
   build();
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
   const ffmpeg=spawn(process.env.FFMPEG||'ffmpeg',['-y','-loglevel','error','-f','image2pipe','-framerate','60',
-    '-vcodec','mjpeg','-i','pipe:0','-an','-c:v',process.env.VIDEO_CODEC||'libx264','-b:v','4300k',
+    '-vcodec','mjpeg','-i','pipe:0','-an','-c:v',process.env.VIDEO_CODEC||'libx264','-b:v',idle?'5400k':'4300k',
     '-pix_fmt','yuv420p','-movflags','+faststart',file],{windowsHide:true,stdio:['pipe','ignore','inherit']});
   const end=once(ffmpeg,'close');
   let failed;
   end.catch(e=>{failed=e});
   ffmpeg.stdin.on('error',e=>{failed=e});
   try{
-    const page=await browser.newPage({viewport:{width:960,height:880},offline:true});
+    const page=await browser.newPage({viewport:idle?{width:1440,height:900}:{width:960,height:880},offline:true});
     await page.goto(pathToFileURL(output).href);
     await page.waitForFunction(()=>window.tlipoca);
     if(compare){
@@ -38,7 +115,7 @@ async function record(){
       if(ffmpeg.exitCode!==null)throw Error('FFmpeg stopped');
       if(!ffmpeg.stdin.write(Buffer.from(data,'base64')))await once(ffmpeg.stdin,'drain');
     });
-    const frames=await page.evaluate(async detail=>{
+    const frames=idle?await (compare?compareIdle(page):recordIdle(page)):await page.evaluate(async detail=>{
       const {player,model,reactions}=window.tlipoca;
       player.stop();
       const src=document.querySelector('canvas');
@@ -134,7 +211,8 @@ async function record(){
       await new Promise(resolve=>{v.onseeked=resolve;v.currentTime=v.duration-.1});
       return [v.videoWidth,v.videoHeight,v.duration];
     });
-    if(info[0]!==(compare?1080:810)||info[1]!==(compare?800:1160)||Math.round(info[2]*60)!==frames)throw Error('Unexpected output '+info);
+    const [w,h]=idle?(compare?[1280,800]:[1440,900]):compare?[1080,800]:[810,1160];
+    if(info[0]!==w||info[1]!==h||Math.round(info[2]*60)!==frames)throw Error('Unexpected output '+info);
     console.log(file,info);
   }finally{ffmpeg.stdin.end();await browser.close()}
 }

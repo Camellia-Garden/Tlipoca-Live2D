@@ -9,7 +9,7 @@ module.exports=async function ghostCoverage(){
   function check(label){
     const p=tlipoca.scene.spirit;
     const s=Math.min(c.width/(info.CanvasWidth+50),c.height/(info.CanvasHeight+72));
-    const x=c.width/2+(p.x-info.CanvasOriginX)*s,y=(info.CanvasHeight-18-p.y)*s;
+    const x=c.width/2+(p.x-info.CanvasOriginX)*s,y=(info.CanvasHeight-p.y)*s;
     const left=Math.max(0,Math.floor(x-300*s)),bottom=Math.max(0,Math.floor(y-440*s));
     const w=Math.min(c.width-left,Math.ceil(600*s)),h=Math.min(c.height-bottom,Math.ceil(720*s));
     const capture=()=>{
@@ -81,7 +81,7 @@ module.exports=async function ghostCoverage(){
     if(p.behind){
       // Overall exposure alone cannot tell whether the shaft crosses an
       // eye. Probe both squeezed lids and the quivering mouth separately.
-      const cx=w/2+(p.x-info.CanvasOriginX)*s,cy=(info.CanvasHeight-18-p.y)*s;
+      const cx=w/2+(p.x-info.CanvasOriginX)*s,cy=(info.CanvasHeight-p.y)*s;
       const cos=Math.cos(p.rotation),sin=Math.sin(p.rotation);
       for(const [x,y] of [[19,-29],[83,-27],[50,-2]]){
         let seen=0,n=0;

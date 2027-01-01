@@ -60,19 +60,22 @@ function write(name,duration,tracks,loop=false){
   motions[name]=[{File,FadeInTime:loop ? .35 : .18,FadeOutTime:loop ? .35 : .32}];
 }
 const breathe=[0,4.2,8.9,13.35,18.45,22.55,27.3,32];
-const air=[.91,.79,.98,.88,.83,.94,.85];
+const air=[.97,.88,1,.93,.89,.98,.92];
 function breath(t){
   const i=Math.max(0,breathe.findIndex(v=>v>=t)-1);
   const u=(t-breathe[i])/(breathe[i+1]-breathe[i]);
-  return air[i]*(u<.415?ease(u/.415):1-ease((u-.415)/.585));
+  // The inhale is shorter than the release. A cosine also gives both
+  // the upper and lower turning points zero speed across the loop seam.
+  const split=.42+.012*Math.sin(i*2.1);
+  return air[i]*(.5-.5*Math.cos(Math.PI*(u<split?u/split:(1-u)/(1-split))));
 }
 const idleBlink=blink([2.12],[5.83,.10,.09,.16],[9.35],[9.73,.072,.04,.105],
   [13.78,.12,.18,.2],[17.15],[21.84,.09,.07,.15],[25.57,.115,.065,.16],[29.85]);
 const idle={
   breath,ghost:t=>.50-.403*Math.cos(TAU*t/3.2)-.086*Math.cos(TAU*t/8),
-  tilt:t=>5.1*Math.sin(TAU*t/16)+2.9*Math.sin(TAU*t*5/32),
-  lean:t=>1.62*Math.sin(TAU*t*3/32)+.56*Math.sin(TAU*t/8),
-  nod:t=>3.5*Math.sin(TAU*t*5/32)-2*Math.sin(TAU*t/8),
+  tilt:t=>4.2*Math.sin(TAU*t/16)+2.2*Math.sin(TAU*t*5/32),
+  lean:t=>1.4*Math.sin(TAU*t*3/32)+.43*Math.sin(TAU*t/8),
+  nod:t=>2.55*Math.sin(TAU*t*5/32)-1.55*Math.sin(TAU*t/8),
   left:idleBlink,right:idleBlink,
   x:shape([0,0],[4,0],[4.22,.31],[5.71,.31],[6.12,0],[11.34,0],[11.57,-.46],[13.74,-.46],[14.07,0],[20.3,0],[20.52,.56],[21.7,.56],[22.07,.06],[22.91,0],[32,0]),
   y:shape([0,0],[4,0],[4.22,-.17],[5.71,-.17],[6,0],[11.34,0],[11.57,.22],[13.74,.22],[14.07,0],[20.3,0],[20.52,-.09],[21.7,-.09],[22.07,0],[32,0])

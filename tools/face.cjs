@@ -27,9 +27,9 @@ module.exports=async function checkFace(){
   // Independently track a point inside each garment, then compare it to
   // the actual render calls. A constant bone length cannot detect a sliding root.
   let maxShoulderOffset=0;
-  function attachment(id,x){
+  function attachment(id,x,y=951){
     const i=d.ids.indexOf(id),tri=d.indices[i],v=rest[i];
-    const point=[(x-ci.CanvasOriginX)/px,(ci.CanvasOriginY-951)/px];
+    const point=[(x-ci.CanvasOriginX)/px,(ci.CanvasOriginY-y)/px];
     const cross=(a,b)=>(v[2*a]-point[0])*(v[2*b+1]-point[1])-(v[2*a+1]-point[1])*(v[2*b]-point[0]);
     for(let j=0;j<tri.length;j+=3){
       const a=tri[j],b=tri[j+1],c=tri[j+2],total=area(v,a,b,c);
@@ -45,11 +45,20 @@ module.exports=async function checkFace(){
     throw Error('Missing garment surface '+id);
   }
   const pins=[498,830].map(x=>attachment('Maid_Dress',x));
-  function inspect(values,time=0,layers=[]){
+  const head=attachment('Face_Base',665,461),chest=attachment('Maid_Dress',664,860);
+  const waist=attachment('Maid_Dress',664,1270),hem=attachment('Maid_Dress',664,1680);
+  const cycle=[];
+  function inspect(values,time=0,layers=[],idle=false){
     p.values.set(p.defaultValues);
     for(const [id,value] of Object.entries(values))p.values[p.ids.indexOf(id)]=value;
     m.update();
-    const scene=rig.prepare({time,layers});
+    const past=delay=>clips.Idle.sample(time+clips.Idle.length-delay).ParamBreath-values.ParamBreath;
+    const scene=rig.prepare({time,layers,breathTrail:[past(.145),past(.29)]});
+    if(idle){
+      const [a,b]=scene.arms.map(arm=>arm.origin);
+      cycle.push({air:values.ParamBreath,head:head()[1],chest:chest()[1],
+        waist:waist()[1],hem:hem()[1],width:b[0]-a[0],shoulder:(a[1]+b[1])/2});
+    }
     if(scene.arms.length!==2||scene.reaper)throw Error('Wrong arm rig');
     for(const [side,{origin:[x,y]}] of scene.arms.entries()){
       const [tx,ty]=pins[side]();
@@ -113,7 +122,7 @@ module.exports=async function checkFace(){
       if(partial>16)throw Error('Stuck lid '+name);
       const spec=reactions[name];
       const layers=spec?[{name,elapsed:time,amount:gestureAmount(time,clip.length,spec),returning:time>clip.length-spec.release}]:[];
-      inspect({...clips.Idle.sample(time),...pose,ParamOutfit:0,ParamEyeMode:i%2},time,layers);
+      inspect({...clips.Idle.sample(time),...pose,ParamOutfit:0,ParamEyeMode:i%2},time,layers,name==='Idle');
     }
   }
   for(const x of [-1,1])for(const y of [-1,1])for(const breath of [0,1])
@@ -122,5 +131,18 @@ module.exports=async function checkFace(){
   if(model===m)throw Error('Test mutated viewer');
   m.release();
   if(peakShoulderTravel<20)throw Error('Static shoulders');
-  return {samples,maxError,meshes:ids.length,peakShoulderTravel,maxShoulderOffset,minAreaRatio,maxAreaRatio};
+  // Compare the silhouette over the full 60 Hz loop in portrait units.
+  // This catches rigid vertical bobbing even when the parameter curve looks fine.
+  const span={};
+  for(const key of Object.keys(cycle[0])){
+    const trace=cycle.map(frame=>frame[key]);
+    span[key]=Math.max(...trace)-Math.min(...trace);
+    if(Math.abs(trace.at(-1)-trace[0])>.001)throw Error('Loop seam '+key);
+    if(trace.some((v,i)=>i&&Math.abs(v-trace[i-1])>.8))throw Error('Idle jump '+key);
+  }
+  const peaks=cycle.filter(({air},i)=>air>cycle[i-1]?.air&&air>=cycle[i+1]?.air);
+  if(peaks.length!==7||!(span.chest>30&&span.chest<39&&span.head<span.chest&&span.head>24&&
+     span.shoulder>30&&span.waist<span.head&&span.hem<6&&span.width>5&&span.width<12))
+    throw Error('Breathing shape '+JSON.stringify(span));
+  return {samples,maxError,meshes:ids.length,peakShoulderTravel,maxShoulderOffset,minAreaRatio,maxAreaRatio,span};
 };

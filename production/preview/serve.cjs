@@ -6,6 +6,9 @@ const root = path.join(__dirname,'../model/export');
 const core = process.env.CUBISM_CORE || path.join(__dirname,'vendor/live2dcubismcore.min.js');
 const files = new Map([
   ['/',[path.join(__dirname,'index.html'),'text/html; charset=utf-8']],
+  ['/stage.css',[path.join(__dirname,'stage.css'),'text/css; charset=utf-8']],
+  ['/stage.js',[path.join(__dirname,'stage.js'),'text/javascript; charset=utf-8']],
+  ['/Garden.png',[path.join(__dirname,'Garden.png'),'image/png']],
   ['/viewer.js',[path.join(__dirname,'viewer.js'),'text/javascript; charset=utf-8']],
   ['/animation.js',[path.join(__dirname,'animation.js'),'text/javascript; charset=utf-8']],
   ['/core.js',[core,'text/javascript; charset=utf-8']],

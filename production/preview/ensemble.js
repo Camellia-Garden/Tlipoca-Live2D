@@ -21,11 +21,12 @@ export function createCast(model,regions,reactions,emit,rig){
     }
     throw Error('未找到挂点 '+id);
   }
-  function frame(a,b,x,y,roll=0){
+  function frame(a,b,x,y,roll=0,rise){
     return ()=>{
       let [l,t]=a();
       const [r,u]=b(),base=Math.atan2(u-t,r-l);
       const angle=base+roll,c=Math.cos(angle),s=Math.sin(angle);
+      if(rise)t-=rise();
       if(roll){
         // Rotate the whole eye line around the lower face, including all attachments.
         l+=(665-x)*(Math.cos(base)-c)-(550-y)*(Math.sin(base)-s);
@@ -45,10 +46,10 @@ export function createCast(model,regions,reactions,emit,rig){
     };
   }
   const near=pin('Eye_Normal',581,461),far=pin('Eye_Fixed',753,461);
-  let inclination=0;
-  const head=()=>frame(near,far,581,461,inclination)();
-  const shoulder=frame(pin('Maid_Dress',602,1010),pin('Maid_Dress',726,1010),602,1010);
-  const waist=frame(pin('Maid_Dress',614,1140),pin('Maid_Dress',714,1140),614,1140);
+  let inclination=0,headLift=0,shoulderLift=0,waistLift=0;
+  const head=()=>frame(near,far,581,461,inclination,()=>headLift)();
+  const shoulder=frame(pin('Maid_Dress',602,1010),pin('Maid_Dress',726,1010),602,1010,0,()=>shoulderLift);
+  const waist=frame(pin('Maid_Dress',614,1140),pin('Maid_Dress',714,1140),614,1140,0,()=>waistLift);
   const spirit=pin('Ghost',1218,787);
   const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
 
@@ -68,12 +69,43 @@ export function createCast(model,regions,reactions,emit,rig){
     }
     return points.length?{points,buffer:v.slice()}:null;
   });
-  function registerFace(){
+  // Work in portrait units on top of Core's native breath. The collar
+  // rises ahead of the chin, the chest opens slightly, and the extra
+  // translation vanishes before the bottom of the skirt.
+  const torso=y=>1-smooth((y-920)/640);
+  const chest=y=>smooth((y-578)/257)*(1-smooth((y-918)/415));
+  const airWeights=d.ids.map((id,i)=>{
+    if(!/^Maid_|^Reaper_/.test(id))return null;
+    const curl=/^Maid_Curl/.test(id),hair=id==='Maid_Hair'||curl;
+    const v=d.vertexPositions[i],points=[];
+    for(let j=0;j<v.length;j+=2){
+      const x=ci.CanvasOriginX+v[j]*U,y=ci.CanvasOriginY-v[j+1]*U;
+      const side=Math.sign(x-665),width=smooth(Math.abs(x-665)/186);
+      const end=curl?smooth((y-450)/394):0;
+      points.push({j,w:hair?1:torso(y),ch:hair?0:chest(y),
+        out:hair?0:side*width*chest(y),end,side});
+    }
+    return points;
+  });
+  function registerFace([lag=0,drift=0]=[],reach=0){
+    const air=param('ParamBreath')||0;
+    headLift=9.2*air+10*lag;
+    const fill=15.6*air-headLift;
+    const height=y=>torso(y)*headLift+chest(y)*fill;
+    shoulderLift=height(1010);waistLift=height(1140);
+    // Hands in contact with a prop share the lift. Limit their sideways
+    // spread while carrying it, leaving the resting sleeves free.
+    const expand=5.3*air*(1-.88*reach);
     const {point}=head();
     for(const [i,mesh] of registered.entries()){
       if(!mesh)continue;
       const {points,buffer}=mesh;
       buffer.set(d.vertexPositions[i]);
+      const weights=airWeights[i];
+      if(weights)for(const {j,w,ch,out,end,side} of weights){
+        buffer[j]+=(out*expand+side*end*(2.2*air-7*drift))/U;
+        buffer[j+1]+=(w*headLift+ch*fill+end*11*(drift-lag))/U;
+      }
       for(const {x,y,j,w} of points){
         const [X,Y]=point(x,y);
         buffer[j]+=((X-ci.CanvasOriginX)/U-buffer[j])*w;
@@ -197,7 +229,8 @@ export function createCast(model,regions,reactions,emit,rig){
       const angle=cheekAngles[name]||0;
       inclination+=angle*smooth((amount-.51)/.49)*mix*(1+.065*Math.sin(time*2.2));
     }
-    registerFace();
+    const reach=samples.reduce((v,c)=>v+(reactions[c.name]?.gesture?c.mix*c.amount:0),0);
+    registerFace(cue.breathTrail,reach);
     const reaper=param('ParamOutfit')>.5;
     const drives=bones.map(bone=>drive(bone,samples,time));
     dress(drives);

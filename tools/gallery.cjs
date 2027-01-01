@@ -8,12 +8,12 @@ async function gallery(){
   build();
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
   try{
-    const page=await browser.newPage({viewport:{width:1100,height:855},deviceScaleFactor:2,offline:true});
+    const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:2,offline:true});
     await page.goto(pathToFileURL(output).href);
     await page.waitForFunction(()=>window.tlipoca);
     await page.evaluate(()=>{
       const {player}=tlipoca;
-      player.stop();player.sample(2.48,'Pat',2.48);player.pause(false);
+      player.stop();player.sample(1.5);player.pause(false);
     });
     await page.screenshot({path:path.join(dir,'Tlipoca.png'),scale:'css'});
     const closeups=await page.evaluate(()=>{

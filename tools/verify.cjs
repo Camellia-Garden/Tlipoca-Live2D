@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {createServer}=require('../production/preview/serve.cjs');
 const {build,output}=require('../production/preview/build-offline.cjs');
-const dest=path.resolve(__dirname,'../reports/runtime-v22');
+const dest=path.resolve(__dirname,'../reports/runtime-v23');
 async function ready(page){
   await page.waitForFunction(()=>window.tlipoca?.player.state.time>.08,null,{timeout:12000});
   assert.equal(await page.locator('#outfit, [data-id="ParamOutfit"]').count(),0);
@@ -15,7 +15,7 @@ async function ready(page){
     const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl');
     const s=Math.min(canvas.width/1402,canvas.height/1842);
     const rgba=new Uint8Array(4);
-    gl.readPixels(Math.floor(canvas.width/2),Math.floor(s*(1770-18-482)),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+    gl.readPixels(Math.floor(canvas.width/2),Math.floor(s*(1770-482)),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
     const finite=snapshot().meshes.every(mesh=>mesh.vertices.every(Number.isFinite));
     window.original=model;player.stop();player.sample(0);
     // A stale integration can still write the retained native outfit parameter.
@@ -192,7 +192,7 @@ async function check(){
           const s=Math.min(canvas.width/1402,canvas.height/1842);
           // Sample the forehead above the eyes. The geometric centre can contain the mouth.
           const fx=p.x+73*p.sy*Math.sin(p.rotation),fy=p.y-73*p.sy*Math.cos(p.rotation);
-          const cx=Math.round(canvas.width/2+(fx-676)*s),cy=Math.round((1770-18-fy)*s);
+          const cx=Math.round(canvas.width/2+(fx-676)*s),cy=Math.round((1770-fy)*s);
           const rgba=new Uint8Array(4);
           gl.readPixels(cx,cy,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
           ghost.frames++;
@@ -333,7 +333,14 @@ async function check(){
       const idle=compileClip(clips.Idle);
       const model=Live2DCubismCore.Model.fromMoc(tlipoca.moc);
       const p=model.parameters,get=id=>p.values[p.ids.indexOf(id)];
-      const player=createPlayer(model,clips,()=>model.update(),tlipoca.reactions);
+      const player=createPlayer(model,clips,(dt,{time,breathTrail})=>{
+        model.update();
+        const air=idle.sample(time).ParamBreath;
+        for(const [i,delay] of [.145,.29].entries()){
+          const past=idle.sample(time+idle.length-delay).ParamBreath;
+          if(!(Math.abs(past-air-breathTrail[i])<1e-6))throw Error('Secondary breath drift');
+        }
+      },tlipoca.reactions);
       player.stop();
       const canvas=document.querySelector('canvas'),rect=canvas.getBoundingClientRect();
       const move=x=>canvas.dispatchEvent(new PointerEvent('pointermove',{
@@ -348,6 +355,7 @@ async function check(){
         const {action,time}=player.state,ref=idle.sample(time);
         if(action&&!previous){
           if(ref.ParamEyeLOpen<=.99||action===actions.at(-1)?.action)throw Error('automatic action collision');
+          if(!['Listen','Look','Vow','Victory','Butterfly'].includes(action))throw Error('Unexpected idle gesture '+action);
           actions.push({action,time});
         }
         if(i===835||i===838){
@@ -389,6 +397,7 @@ async function check(){
         await local.getByText('抱紧',{exact:true}).click();
         await local.evaluate(()=>{for(let i=1;i<=28;i++)tlipoca.player.tick(400+i*50)});
         assert.equal(await local.evaluate(()=>tlipoca.layers[0]?.name),'Cuddle');
+        if(file===output)await require('./stage.cjs')(local);
         await local.close();
       }
     }finally{await offline.close()}
